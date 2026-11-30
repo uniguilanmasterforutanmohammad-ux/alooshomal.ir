@@ -29,6 +29,12 @@ interface StoredIdentitySnapshot {
   withLicense?: boolean;
   /** Price of the identity/phone-match leg, when the breakdown was stored. */
   identityAmount?: number;
+  /** Price of the primary identity bundle (شاهکار + هویتی). */
+  identityBundleAmount?: number;
+  /** Number of extra business mobiles (each a separate Shahkar inquiry). */
+  extraPhoneCount?: number;
+  /** Total price of the extra business-mobile inquiries. */
+  extraPhoneAmount?: number;
   /** Price of the business-license leg, when the breakdown was stored. */
   licenseAmount?: number;
 }
@@ -159,7 +165,39 @@ export function buildSubscriptionInvoiceLines(input: {
     const identity = storedIdentity(input.identityData);
     const identityPart = Math.max(0, Math.floor(identity.identityAmount ?? 0));
     const licensePart = Math.max(0, Math.floor(identity.licenseAmount ?? 0));
-    if (identityPart > 0 && licensePart > 0) {
+    const bundlePart = Math.max(
+      0,
+      Math.floor(identity.identityBundleAmount ?? 0),
+    );
+    const extraCount = Math.max(0, Math.floor(identity.extraPhoneCount ?? 0));
+    const extraPart = Math.max(
+      0,
+      Math.floor(identity.extraPhoneAmount ?? 0),
+    );
+    if (bundlePart > 0 && extraPart > 0 && extraCount > 0) {
+      // Itemise the primary identity bundle separately from every extra
+      // business mobile that was paid for as its own Shahkar inquiry.
+      lines.push({
+        description: 'استعلام هویت و تطبیق شماره موبایل',
+        quantity: 1,
+        unitPrice: bundlePart,
+        total: bundlePart,
+      });
+      lines.push({
+        description: 'استعلام شماره اضافی (شاهکار)',
+        quantity: extraCount,
+        unitPrice: Math.round(extraPart / extraCount),
+        total: extraPart,
+      });
+      if (licensePart > 0) {
+        lines.push({
+          description: 'استعلام جواز کسب',
+          quantity: 1,
+          unitPrice: licensePart,
+          total: licensePart,
+        });
+      }
+    } else if (identityPart > 0 && licensePart > 0) {
       lines.push({
         description: 'استعلام هویت و تطبیق شماره موبایل',
         quantity: 1,

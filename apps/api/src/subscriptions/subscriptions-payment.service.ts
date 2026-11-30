@@ -123,6 +123,12 @@ export interface CheckoutIdentitySnapshot {
   licenseTrackingCode: string | null;
   /** Price of the identity/phone-match leg, so the invoice can split lines. */
   identityAmount?: number;
+  /** Price of the primary identity bundle (شاهکار + هویتی), when broken down. */
+  identityBundleAmount?: number;
+  /** Number of extra business mobiles (each a separate Shahkar inquiry). */
+  extraPhoneCount?: number;
+  /** Total price of the extra business-mobile inquiries. */
+  extraPhoneAmount?: number;
   /** Price of the business-license leg, so the invoice can split lines. */
   licenseAmount?: number;
 }
@@ -1244,15 +1250,18 @@ export class SubscriptionsPaymentService {
         'استعلام هویت در حال حاضر فعال نیست؛ لطفاً بعداً دوباره تلاش کنید.',
       );
     }
-    const identityPart = Math.max(
-      0,
-      Math.round(
-        (needsIdentity ? identityBundle.total : 0) +
-          (needsExtraPhones
-            ? identityBundle.shahkar * pendingExtraPhones.length
-            : 0),
-      ),
-    );
+    // Keep the primary bundle and the extra numbers as separate, exact parts so
+    // the invoice can list them without a rounding remainder.
+    const identityBundlePart = needsIdentity
+      ? Math.max(0, Math.round(identityBundle.total))
+      : 0;
+    const extraPhonePart = needsExtraPhones
+      ? Math.max(
+          0,
+          Math.round(identityBundle.shahkar * pendingExtraPhones.length),
+        )
+      : 0;
+    const identityPart = identityBundlePart + extraPhonePart;
     const licensePart = Math.max(0, Math.round(needsLicense ? licensePrice : 0));
     const amount = identityPart + licensePart;
     return {
@@ -1264,6 +1273,9 @@ export class SubscriptionsPaymentService {
         licenseTrackingCode: licenseTrackingCode || null,
         identityAmount: identityPart,
         licenseAmount: licensePart,
+        identityBundleAmount: identityBundlePart,
+        extraPhoneCount: needsExtraPhones ? pendingExtraPhones.length : 0,
+        extraPhoneAmount: extraPhonePart,
       },
     };
   }

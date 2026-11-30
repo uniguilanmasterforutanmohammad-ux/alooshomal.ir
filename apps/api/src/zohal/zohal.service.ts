@@ -16,6 +16,7 @@ import { paypingReturnBaseUrl } from '../common/app-url';
 import { FacetsCacheService } from '../common/facets-cache.service';
 import { FINANCE_SOURCE_TYPES } from '../finance/finance.constants';
 import { FinanceService } from '../finance/finance.service';
+import { serviceInvoiceLines } from '../finance/service-payment-invoice';
 import { PaymentSimulatorService } from '../payping/payment-simulator.service';
 import { PaypingService } from '../payping/payping.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -1489,11 +1490,13 @@ export class ZohalService {
       },
     });
     try {
+      const items = serviceInvoiceLines(payment.items);
       await this.finance.recordSale({
         sourceType: FINANCE_SOURCE_TYPES.SERVICE_PAYMENT,
         sourceId: payment.id,
         title: payment.title ?? 'محصول ترکیبی استعلام زحل',
         amount: payment.amount,
+        items: items.length > 0 ? items : undefined,
         paidAt: new Date(),
         userId: payment.userId,
         metadata: { serviceKey: payment.serviceKey, refId },

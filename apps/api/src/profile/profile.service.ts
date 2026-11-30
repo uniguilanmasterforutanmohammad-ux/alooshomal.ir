@@ -23,6 +23,7 @@ import { paypingReturnBaseUrl } from '../common/app-url';
 import { isProfileComplete, isValidNationalCode } from '../common/national-code';
 import { FINANCE_SOURCE_TYPES } from '../finance/finance.constants';
 import { FinanceService } from '../finance/finance.service';
+import { serviceInvoiceLines } from '../finance/service-payment-invoice';
 import { PaymentSimulatorService } from '../payping/payment-simulator.service';
 import { PaypingService } from '../payping/payping.service';
 import { SettingsService } from '../settings/settings.service';
@@ -1151,12 +1152,46 @@ export class ProfileService {
         failureReason: 'پرداخت جدید جایگزین شد',
       },
     });
+    // Snapshot the bought legs so the invoice (and «پرداخت‌های من») can list
+    // each charge separately: identity/phone match, every extra business
+    // number, and the optional business-license inquiry.
+    const modules: Array<{
+      serviceKey: string;
+      label: string;
+      amount: number;
+      quantity: number;
+    }> = [];
+    if (!user.identityVerifiedAt) {
+      modules.push({
+        serviceKey: 'identity',
+        label: 'استعلام هویت (شاهکار + هویتی)',
+        amount: bundle.total,
+        quantity: 1,
+      });
+    }
+    if (pendingExtraPhones.length > 0) {
+      modules.push({
+        serviceKey: 'extra_phone',
+        label: 'استعلام شماره اضافی (شاهکار)',
+        amount: bundle.shahkar * pendingExtraPhones.length,
+        quantity: pendingExtraPhones.length,
+      });
+    }
+    if (withLicense) {
+      modules.push({
+        serviceKey: 'license',
+        label: 'استعلام جواز کسب',
+        amount: licenseAmount,
+        quantity: 1,
+      });
+    }
     const clientRefId = randomBytes(16).toString('hex');
     const payment = await this.prisma.servicePayment.create({
       data: {
         userId,
         serviceKey: 'identity_bundle',
         amount: total,
+        items: { modules } as unknown as Prisma.InputJsonValue,
         nationalCode,
         birthDate,
         withLicense,
@@ -1623,6 +1658,7 @@ export class ProfileService {
       },
     });
     try {
+      const items = serviceInvoiceLines(payment.items);
       await this.finance.recordSale({
         sourceType: FINANCE_SOURCE_TYPES.SERVICE_PAYMENT,
         sourceId: payment.id,
@@ -1630,6 +1666,7 @@ export class ProfileService {
           ? 'استعلام هویت و جواز کسب (شاهکار + هویتی + جواز)'
           : 'استعلام هویت (شاهکار + هویتی)',
         amount: payment.amount,
+        items: items.length > 0 ? items : undefined,
         paidAt: new Date(),
         userId: payment.userId,
         metadata: {

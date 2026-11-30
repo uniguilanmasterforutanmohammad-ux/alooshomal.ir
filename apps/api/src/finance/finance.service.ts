@@ -29,6 +29,7 @@ import {
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { CreateManualInvoiceDto } from './dto/create-manual-invoice.dto';
 import { ListFinanceDto } from './dto/list-finance.dto';
+import { serviceInvoiceLines } from './service-payment-invoice';
 import { UpdateExpenseDto } from './dto/update-expense.dto';
 
 /** Input for the one central sale-recording entry point. */
@@ -650,6 +651,7 @@ export class FinanceService implements OnModuleInit {
   async backfill() {
     let created = 0;
     let skipped = 0;
+    let repaired = 0;
     const ensure = async (input: RecordSaleInput) => {
       if (input.sourceId) {
         const existing = await this.prisma.invoice.findUnique({
@@ -777,11 +779,39 @@ export class FinanceService implements OnModuleInit {
 
     for (const payment of servicePayments) {
       const paidAt = payment.paidAt ?? payment.verifiedAt ?? payment.createdAt;
+      const items = serviceInvoiceLines(payment.items);
+      const existing = await this.prisma.invoice.findUnique({
+        where: {
+          sourceType_sourceId: {
+            sourceType: FINANCE_SOURCE_TYPES.SERVICE_PAYMENT,
+            sourceId: payment.id,
+          },
+        },
+        select: { id: true, items: { select: { id: true } } },
+      });
+      if (existing) {
+        // Repair a legacy lumped invoice now that the payment's bought legs are
+        // known: replace its single fallback line with the itemised lines.
+        if (items.length > 1 && existing.items.length <= 1) {
+          await this.prisma.$transaction([
+            this.prisma.invoiceItem.deleteMany({
+              where: { invoiceId: existing.id },
+            }),
+            this.prisma.invoiceItem.createMany({
+              data: items.map((line) => ({ invoiceId: existing.id, ...line })),
+            }),
+          ]);
+          repaired += 1;
+        }
+        skipped += 1;
+        continue;
+      }
       await ensure({
         sourceType: FINANCE_SOURCE_TYPES.SERVICE_PAYMENT,
         sourceId: payment.id,
         title: 'استعلام هویت (شاهکار + هویتی)',
         amount: payment.amount,
+        items: items.length > 0 ? items : undefined,
         issuedAt: paidAt,
         paidAt,
         userId: payment.userId,
@@ -958,7 +988,7 @@ export class FinanceService implements OnModuleInit {
         entityType: 'INVOICE',
       });
     }
-    return { created, skipped };
+    return { created, skipped, repaired };
   }
 
   // ------------------------------------------------------------------
