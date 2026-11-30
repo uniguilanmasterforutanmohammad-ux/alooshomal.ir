@@ -54,6 +54,7 @@ const ADMIN_SECTIONS: AdminSection[] = [
   'overview',
   'biolinks',
   'business-cards',
+  'retail-products',
   'claim-requests',
   'subscriptions',
   'business-modules',
@@ -110,6 +111,10 @@ export function isAdminSection(value: string): value is AdminSection {
     'business-cards': {
       title: 'بررسی کارت‌های ویزیت',
       sub: 'تأیید، رد و ویرایش کارت‌های ویزیت',
+    },
+    'retail-products': {
+      title: 'محصولات فروشگاه‌ها',
+      sub: 'تأیید و رد محصولات ارسال‌شده از بسته مدیریت فروشگاه؛ با کلیک روی هر محصول تمام اطلاعات آن نمایش داده می‌شود',
     },
     'claim-requests': {
       title: 'درخواست‌های تصاحب',

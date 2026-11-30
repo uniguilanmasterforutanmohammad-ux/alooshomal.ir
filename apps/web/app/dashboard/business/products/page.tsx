@@ -106,6 +106,25 @@ function formatToman(value: number): string {
   return value.toLocaleString('fa-IR');
 }
 
+const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+
+/** Group a money string in threes for the input: 1200000 → «1,200,000». */
+function groupDigits(value: string): string {
+  const latin = value.replace(/[۰-۹]/g, (digit) =>
+    String(FA_DIGITS.indexOf(digit)),
+  );
+  const digits = latin.replace(/[^\d]/g, '');
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/** Turn a grouped money string back into a number for the API. */
+function ungroupDigits(value: string): number {
+  const latin = value.replace(/[۰-۹]/g, (digit) =>
+    String(FA_DIGITS.indexOf(digit)),
+  );
+  return Number(latin.replace(/[^\d]/g, '')) || 0;
+}
+
 export default function ProductsPage() {
   const router = useRouter();
   const { token, hydrated } = useAuth();
@@ -185,11 +204,11 @@ export default function ProductsPage() {
       brand: product.brand ?? '',
       description: product.description ?? '',
       categoryId: product.categoryId ?? '',
-      price: String(product.price),
+      price: groupDigits(String(product.price)),
       compareAtPrice: product.compareAtPrice
-        ? String(product.compareAtPrice)
+        ? groupDigits(String(product.compareAtPrice))
         : '',
-      costPrice: String(product.costPrice),
+      costPrice: groupDigits(String(product.costPrice)),
       stock: String(product.stock),
       lowStockThreshold: String(product.lowStockThreshold),
       unit: product.unit,
@@ -276,11 +295,11 @@ export default function ProductsPage() {
       brand: form.brand.trim() || undefined,
       description: form.description.trim() || undefined,
       categoryId: form.categoryId,
-      price: Number(form.price) || 0,
+      price: ungroupDigits(form.price),
       compareAtPrice: form.compareAtPrice
-        ? Number(form.compareAtPrice)
+        ? ungroupDigits(form.compareAtPrice)
         : undefined,
-      costPrice: Number(form.costPrice) || 0,
+      costPrice: ungroupDigits(form.costPrice),
       stock: Number(form.stock) || 0,
       lowStockThreshold: Number(form.lowStockThreshold) || 0,
       unit: form.unit,
@@ -713,11 +732,15 @@ export default function ProductsPage() {
               قیمت فروش (تومان)
               <input
                 className={field}
-                type="number"
-                min={0}
+                type="text"
+                inputMode="numeric"
+                dir="ltr"
                 value={form.price}
                 onChange={(event) =>
-                  setForm((prev) => ({ ...prev, price: event.target.value }))
+                  setForm((prev) => ({
+                    ...prev,
+                    price: groupDigits(event.target.value),
+                  }))
                 }
               />
               <span className="font-normal text-[10px] text-muted">
@@ -729,13 +752,14 @@ export default function ProductsPage() {
               قیمت قبل از تخفیف (تومان)
               <input
                 className={field}
-                type="number"
-                min={0}
+                type="text"
+                inputMode="numeric"
+                dir="ltr"
                 value={form.compareAtPrice}
                 onChange={(event) =>
                   setForm((prev) => ({
                     ...prev,
-                    compareAtPrice: event.target.value,
+                    compareAtPrice: groupDigits(event.target.value),
                   }))
                 }
                 placeholder="اختیاری"
@@ -750,11 +774,15 @@ export default function ProductsPage() {
               بهای خرید (تومان)
               <input
                 className={field}
-                type="number"
-                min={0}
+                type="text"
+                inputMode="numeric"
+                dir="ltr"
                 value={form.costPrice}
                 onChange={(event) =>
-                  setForm((prev) => ({ ...prev, costPrice: event.target.value }))
+                  setForm((prev) => ({
+                    ...prev,
+                    costPrice: groupDigits(event.target.value),
+                  }))
                 }
               />
               <span className="font-normal text-[10px] text-muted">

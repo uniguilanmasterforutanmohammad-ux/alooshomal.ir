@@ -55,6 +55,7 @@ export type AdminSection =
   | 'overview'
   | 'biolinks'
   | 'business-cards'
+  | 'retail-products'
   | 'claim-requests'
   | 'subscriptions'
   | 'business-modules'
@@ -125,6 +126,7 @@ const NAV_GROUPS: Array<{
     items: [
       { key: 'biolinks', label: 'بیولینک‌ها', icon: IdCard },
       { key: 'business-cards', label: 'کارت‌های ویزیت', icon: IdCard },
+      { key: 'retail-products', label: 'محصولات فروشگاه', icon: PackageOpen },
       { key: 'claim-requests', label: 'درخواست‌های تصاحب', icon: ShieldQuestion },
       { key: 'feeds', label: 'پست‌ها', icon: ImagePlus },
       { key: 'news', label: 'شهروند خبرنگار', icon: Newspaper },

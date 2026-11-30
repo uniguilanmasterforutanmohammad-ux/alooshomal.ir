@@ -26,6 +26,7 @@ import { AdminPaypingPanel } from '@/components/admin/AdminPaypingPanel';
 import { AdminPermissionsMatrix } from '@/components/admin/AdminPermissionsMatrix';
 import { AdminPoints } from '@/components/admin/AdminPoints';
 import { AdminRevenue } from '@/components/admin/AdminRevenue';
+import { AdminRetailProducts } from '@/components/admin/AdminRetailProducts';
 import { AdminSocialAccounts } from '@/components/admin/AdminSocialAccounts';
 import { AdminStoragePanel } from '@/components/admin/AdminStoragePanel';
 import { AdminSupportChat } from '@/components/admin/AdminSupportChat';
@@ -89,6 +90,7 @@ function AdminContent() {
       {section === 'business-cards' ? (
         <BusinessCardsSection state={state} />
       ) : null}
+      {section === 'retail-products' ? <AdminRetailProducts /> : null}
       {section === 'claim-requests' ? <AdminClaimRequests /> : null}
       {section === 'users' ? <UsersSection state={state} /> : null}
       {section === 'emails' ? <AdminEmails /> : null}

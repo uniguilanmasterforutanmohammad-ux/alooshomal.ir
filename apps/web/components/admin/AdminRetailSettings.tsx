@@ -1,21 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import {
-  Check,
-  Loader2,
-  Plus,
-  RefreshCw,
-  Save,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Loader2, Plus, Save, Trash2 } from 'lucide-react';
 
-import {
-  api,
-  type AdminRetailProduct,
-  type RetailProductCategory,
-} from '@/lib/api';
+import { api, type RetailProductCategory } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 
@@ -39,17 +27,14 @@ export function AdminRetailSettings() {
     cashOnDeliveryEnabled: true,
     cardToCardEnabled: true,
   });
-  const [pending, setPending] = useState<AdminRetailProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [newCategory, setNewCategory] = useState('');
-  const [rejectFor, setRejectFor] = useState<string | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [cats, limits, queue] = await Promise.all([
+      const [cats, limits] = await Promise.all([
         api.get<RetailProductCategory[]>('/admin/retail/categories'),
         api.get<{
           maxImages: number;
@@ -62,13 +47,9 @@ export function AdminRetailSettings() {
           cashOnDeliveryEnabled: boolean;
           cardToCardEnabled: boolean;
         }>('/admin/retail/settings'),
-        api.get<AdminRetailProduct[]>(
-          '/admin/retail/products?status=PENDING_REVIEW',
-        ),
       ]);
       setCategories(cats);
       setSettings(limits);
-      setPending(queue);
     } catch {
       // API client already surfaced the error
     } finally {
@@ -133,24 +114,6 @@ export function AdminRetailSettings() {
     try {
       await api.patch('/admin/retail/settings', settings);
       toast.success('تنظیمات فروشگاه ذخیره شد');
-    } catch {
-      // handled
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function review(product: AdminRetailProduct, approve: boolean) {
-    setBusy(`review:${product.id}`);
-    try {
-      await api.patch(`/admin/retail/products/${product.id}/review`, {
-        approve,
-        reason: approve ? undefined : rejectReason.trim() || undefined,
-      });
-      toast.success(approve ? 'محصول تأیید و منتشر شد' : 'محصول رد شد');
-      setRejectFor(null);
-      setRejectReason('');
-      await load();
     } catch {
       // handled
     } finally {
@@ -457,124 +420,6 @@ export function AdminRetailSettings() {
         </div>
       </section>
 
-      <section className="indeed-panel p-5">
-        <div className="flex items-center justify-between">
-          <div>
-            <h4 className="text-sm font-extrabold text-ink">
-              صف بررسی محصولات
-            </h4>
-            <p className="mt-0.5 text-xs leading-6 text-muted">
-              محصولات ارسال‌شده توسط فروشگاه‌ها برای تأیید انتشار.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="indeed-btn py-1.5 text-xs"
-          >
-            <RefreshCw className="size-3.5" aria-hidden />
-            به‌روزرسانی
-          </button>
-        </div>
-        {pending.length === 0 ? (
-          <p className="mt-3 text-xs text-muted">
-            محصولی در انتظار بررسی نیست.
-          </p>
-        ) : (
-          <ul className="mt-3 flex flex-col gap-2">
-            {pending.map((product) => (
-              <li
-                key={product.id}
-                className="flex flex-col gap-2 rounded-lg border border-[var(--vintage-border)] p-3 text-xs"
-              >
-                <div className="flex items-start gap-3">
-                  {product.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={product.imageUrl}
-                      alt=""
-                      className="size-14 rounded object-cover"
-                    />
-                  ) : (
-                    <span className="flex size-14 items-center justify-center rounded bg-[var(--vintage-paper)] text-[10px] text-muted">
-                      بدون عکس
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-bold text-ink">
-                      {product.title}
-                    </p>
-                    <p className="text-[10px] text-muted">
-                      {product.workspace.name}
-                      {product.category ? ` • ${product.category}` : ''}
-                      {product.sku ? ` • ${product.sku}` : ''}
-                    </p>
-                    <p className="text-[10px] text-muted">
-                      {formatToman(product.price)} تومان • موجودی{' '}
-                      {formatToman(product.stock)} {product.unit}
-                    </p>
-                  </div>
-                </div>
-                {rejectFor === product.id ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      className={`${field} max-w-xs`}
-                      placeholder="دلیل رد شدن (اختیاری)"
-                      value={rejectReason}
-                      onChange={(event) => setRejectReason(event.target.value)}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void review(product, false)}
-                      disabled={busy === `review:${product.id}`}
-                      className="indeed-btn py-1 text-[11px] text-red-600 disabled:opacity-40"
-                    >
-                      تأیید رد
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRejectFor(null);
-                        setRejectReason('');
-                      }}
-                      className="indeed-btn py-1 text-[11px]"
-                    >
-                      انصراف
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void review(product, true)}
-                      disabled={busy === `review:${product.id}`}
-                      className="indeed-btn indeed-btn-primary py-1 text-[11px] disabled:opacity-40"
-                    >
-                      {busy === `review:${product.id}` ? (
-                        <Loader2 className="size-3 animate-spin" aria-hidden />
-                      ) : (
-                        <Check className="size-3" aria-hidden />
-                      )}
-                      تأیید و انتشار
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRejectFor(product.id);
-                        setRejectReason('');
-                      }}
-                      className="indeed-btn py-1 text-[11px] text-red-600"
-                    >
-                      <X className="size-3" aria-hidden />
-                      رد کردن
-                    </button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </div>
   );
 }
