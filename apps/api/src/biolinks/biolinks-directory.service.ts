@@ -9,7 +9,7 @@ import {
 } from '../common/directory-sort';
 import { sortCities } from '../common/cities';
 import { FacetsCacheService } from '../common/facets-cache.service';
-import { applyPlanMask } from '../common/plans';
+import { applyPlanMask, resolveEffectivePlan } from '../common/plans';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { PublicBiolinkQueryDto } from './dto/public-biolink-query.dto';
@@ -190,7 +190,32 @@ export class BiolinksDirectoryService {
           verifiedAt: true,
           identityVerifiedAt: true,
           businessLicenseVerifiedAt: true,
-          plan: { select: { showSocialLinks: true, hiddenFields: true } },
+          plan: {
+            select: {
+              name: true,
+              maxBiolinks: true,
+              maxBusinessCards: true,
+              showSocialLinks: true,
+              hiddenFields: true,
+            },
+          },
+          planExpiresAt: true,
+        },
+      },
+      // The workspace's own subscription governs the mask; the owner's plan is
+      // the legacy fallback.
+      workspace: {
+        select: {
+          planExpiresAt: true,
+          plan: {
+            select: {
+              name: true,
+              maxBiolinks: true,
+              maxBusinessCards: true,
+              showSocialLinks: true,
+              hiddenFields: true,
+            },
+          },
         },
       },
       _count: { select: { likes: true } },
@@ -202,14 +227,15 @@ export class BiolinksDirectoryService {
     // the paid-ad timestamp outside the city+business slice (so the «تبلیغات»
     // badge cannot advertise itself), and apply the owner's plan mask.
     const project = (row: DirectoryRow, keepAdBadge: boolean) => {
-      const { _count, user, ...item } = row;
+      const { _count, user, workspace, ...item } = row;
+      const plan = resolveEffectivePlan(workspace, user);
       const masked = applyPlanMask(
         {
           ...item,
           adDirectoryUntil: keepAdBadge ? item.adDirectoryUntil : null,
           likeCount: _count.likes,
         },
-        user?.plan,
+        plan,
       );
       return {
         ...masked,

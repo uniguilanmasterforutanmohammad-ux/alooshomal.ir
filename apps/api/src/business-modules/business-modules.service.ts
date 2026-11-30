@@ -15,7 +15,13 @@ import { randomBytes } from 'node:crypto';
 
 import { ActivityService } from '../activity/activity.service';
 import { paypingReturnBaseUrl } from '../common/app-url';
-import { addMonths, isFreePlan } from '../common/plans';
+import {
+  addMonths,
+  addTerm,
+  DEV_MINUTE_TERMS,
+  devMinuteTermLabel,
+  isDevMinuteTerm,
+} from '../common/plans';
 import { clampLimit } from '../common/pagination-meta';
 import { FINANCE_SOURCE_TYPES } from '../finance/finance.constants';
 import { FinanceService } from '../finance/finance.service';
@@ -36,6 +42,14 @@ import {
   withDependencies,
 } from './business-modules.registry';
 import { currentWorkspaceId } from './workspace-context';
+
+/** Persian labels of the month-based management terms. */
+const MANAGEMENT_MONTH_LABELS: Record<number, string> = {
+  1: 'ماهانه',
+  3: 'سه‌ماهه',
+  6: 'شش‌ماهه',
+  12: 'یک‌ساله',
+};
 
 export interface ResolvedBusinessModule extends BusinessModuleDefinition {
   enabled: boolean;
@@ -95,7 +109,11 @@ export interface ManagementDefinition extends IndustryPackageDefinition {
 }
 
 export interface ManagementTerm {
-  months: 1 | 3 | 6 | 12;
+  months: number;
+  /** Dev-only minute term (local expiry testing); null for month terms. */
+  minutes: number | null;
+  /** Persian label of the term, e.g. «ماهانه» / «۲ دقیقه». */
+  label: string;
   /** Price for the whole term (Toman). */
   price: number;
   /** Discount percent applied to this term. */
@@ -678,28 +696,28 @@ export class BusinessModulesService implements OnModuleInit {
     basePrice: number,
     discounts: { 3: number; 6: number; 12: number },
   ): ManagementTerm[] {
-    return ([1, 3, 6, 12] as const).map((months) => {
+    const monthTerms: ManagementTerm[] = ([1, 3, 6, 12] as const).map(
+      (months) => {
       const discount = months === 1 ? 0 : discounts[months];
       const gross = basePrice * months;
       return {
         months,
+        minutes: null,
+        label: MANAGEMENT_MONTH_LABELS[months],
         price: Math.max(0, Math.round(gross * (1 - discount / 100))),
         discount,
       };
-    });
-  }
-
-  /**
-   * Restrict the purchasable terms to the one that matches the user's main
-   * subscription term. A monthly Plus subscription can only buy a monthly
-   * management package, keeping both periods in sync.
-   */
-  private termsForSubscription(
-    terms: ManagementTerm[],
-    termMonths: number,
-  ): ManagementTerm[] {
-    const match = terms.find((item) => item.months === termMonths);
-    return match ? [match] : terms.slice(0, 1);
+      },
+    );
+    // Local-only minute terms («۱ دقیقه») for quick expiry testing.
+    const minuteTerms: ManagementTerm[] = DEV_MINUTE_TERMS.map((minutes) => ({
+      months: 1,
+      minutes,
+      label: devMinuteTermLabel(minutes),
+      price: Math.max(0, Math.round(basePrice)),
+      discount: 0,
+    }));
+    return [...monthTerms, ...minuteTerms];
   }
 
   private async ensureManagementsLoaded(): Promise<void> {
@@ -1093,17 +1111,12 @@ export class BusinessModulesService implements OnModuleInit {
     dto: { name?: string; industryKey?: string; categoryId?: string },
   ) {
     await this.ensureManagementsLoaded();
-    const limits = await this.subscriptions.limitsForUser(userId);
     await this.pruneEmptyPlaceholders(userId);
     const used = await this.prisma.businessWorkspace.count({
       where: { ownerId: userId, isPlaceholder: false },
     });
-    if (used >= limits.maxBusinesses) {
-      throw new ForbiddenException({
-        message: `سقف اشتراک شما (${limits.maxBusinesses} کسب‌وکار) تکمیل شده است. برای افزودن کسب‌وکار بیشتر اشتراک خود را ارتقا دهید.`,
-        code: 'WORKSPACE_LIMIT',
-      });
-    }
+    // Subscriptions are per-business now, so creating businesses is unlimited:
+    // each business owns its own subscription and «مدیریت کسب‌وکار» term.
     // A new business must declare its category so the matching «مدیریت
     // کسب‌وکار» can be offered. The category also fixes the industry package.
     let industryKey = dto.industryKey?.trim();
@@ -1313,10 +1326,11 @@ export class BusinessModulesService implements OnModuleInit {
       };
     });
 
-    const [limits, used] = await Promise.all([
-      this.subscriptions.limitsForUser(userId),
-      this.prisma.businessWorkspace.count({ where: { ownerId: userId } }),
-    ]);
+    // Businesses are unlimited now (each owns its own subscription), so the
+    // capacity payload only reports how many exist.
+    const used = await this.prisma.businessWorkspace.count({
+      where: { ownerId: userId },
+    });
     const paid = await this.paidState(workspace.id);
 
     return {
@@ -1330,7 +1344,7 @@ export class BusinessModulesService implements OnModuleInit {
       isDefault: workspace.isDefault,
       modules,
       industries: this.managementCache,
-      capacity: { max: limits.maxBusinesses, used },
+      capacity: { max: 9999, used },
       industryLocked: paid.locked,
       subscriptionPaidUntil: paid.paidUntil
         ? paid.paidUntil.toISOString()
@@ -1548,12 +1562,6 @@ export class BusinessModulesService implements OnModuleInit {
    */
   async listManagements(userId: string): Promise<ManagementPackageView[]> {
     await this.ensureManagementsLoaded();
-    // The free plan cannot buy a «مدیریت کسب‌وکار»; it only gets the limited
-    // card/biolink of the base plan. Returning no package hides every purchase
-    // button instead of letting the buyer hit a wall at the gateway.
-    if (isFreePlan(await this.subscriptions.limitsForUser(userId))) {
-      return [];
-    }
     const workspace = await this.ensureWorkspace(userId);
     const prices = await this.prisma.businessModulePrice.findMany();
     const priceByKey = new Map(prices.map((row) => [row.moduleKey, row]));
@@ -1562,8 +1570,6 @@ export class BusinessModulesService implements OnModuleInit {
     );
     const now = Date.now();
     const paid = await this.paidState(workspace.id);
-    // The management term must match the main subscription term.
-    const termMonths = await this.subscriptions.subscriptionTermMonths(userId);
     // Paid «مدیریت کسب‌وکار» purchases of this workspace, used to decide
     // whether the one-time renewal is still available and which term it had.
     const paidPackagePurchases =
@@ -1659,8 +1665,7 @@ export class BusinessModulesService implements OnModuleInit {
       const extensionTerms = alreadyExtended
         ? []
         : this.managementTerms(totalPrice, industry.discounts).filter(
-            (option) =>
-              option.months > currentMonths && option.months === termMonths,
+            (option) => option.months > currentMonths,
           );
       const paidUntilDate = paidUntil ? new Date(paidUntil) : null;
       const remainingDays =
@@ -1676,10 +1681,7 @@ export class BusinessModulesService implements OnModuleInit {
         remainingPrice: billable
           .filter((module) => !module.purchased)
           .reduce((sum, module) => sum + module.price, 0),
-        terms: this.termsForSubscription(
-          this.managementTerms(totalPrice, industry.discounts),
-          termMonths,
-        ),
+        terms: this.managementTerms(totalPrice, industry.discounts),
         active: modules.every((module) => module.enabled),
         activeModules: modules.filter((module) => module.enabled).length,
         moduleCount: modules.length,
@@ -1764,22 +1766,19 @@ export class BusinessModulesService implements OnModuleInit {
     const purchased =
       isBasePackage ||
       (!!paidUntilDate && paidUntilDate.getTime() > Date.now());
-    const limits = await this.subscriptions.limitsForUser(userId);
-    const termMonths = await this.subscriptions.subscriptionTermMonths(userId);
     return {
       key: industry.key,
       label: industry.label,
       description: industry.description,
       totalPrice,
-      terms: this.termsForSubscription(
-        this.managementTerms(totalPrice, industry.discounts),
-        termMonths,
-      ),
+      terms: this.managementTerms(totalPrice, industry.discounts),
       purchased,
       free: isBasePackage,
       paidUntil:
         !isBasePackage && paidUntilDate ? paidUntilDate.toISOString() : null,
-      canPurchase: !isBasePackage && !isFreePlan(limits),
+      // A free-plan business may still hold a «مدیریت کسب‌وکار» package, so the
+      // only thing that blocks a purchase is the always-free base package.
+      canPurchase: !isBasePackage,
     };
   }
 
@@ -1828,15 +1827,9 @@ export class BusinessModulesService implements OnModuleInit {
     packageKey: string,
     requestedMonths?: number,
     returnTo?: string,
+    requestedMinutes?: number,
   ) {
     await this.ensureManagementsLoaded();
-    // Guard the purchase itself too: a free-plan user can never buy the add-on
-    // even if the client posts straight to this route.
-    if (isFreePlan(await this.subscriptions.limitsForUser(userId))) {
-      throw new ForbiddenException(
-        'اشتراک رایگان امکان خرید «بسته مدیریت کسب‌وکار» را ندارد؛ ابتدا به اکو یا پلاس ارتقا دهید.',
-      );
-    }
     const industry = this.management(packageKey);
     if (!industry) {
       throw new BadRequestException('مدیریت کسب‌وکار انتخاب‌شده معتبر نیست');
@@ -1855,14 +1848,10 @@ export class BusinessModulesService implements OnModuleInit {
     )
       ? (requestedMonths as 1 | 3 | 6 | 12)
       : 1;
-    // The management term is pinned to the main subscription term so both
-    // always expire together.
-    const termMonths = await this.subscriptions.subscriptionTermMonths(userId);
-    if (months !== termMonths) {
-      throw new BadRequestException(
-        `دوره‌ی بسته‌ی مدیریت باید برابر با دوره‌ی اشتراک شما (${termMonths} ماه) باشد.`,
-      );
-    }
+    // Dev-only minute term (local expiry testing); independent from the plan.
+    const minutes = isDevMinuteTerm(requestedMinutes)
+      ? Number(requestedMinutes)
+      : null;
     // A workspace that already bought its package may renew the *same* package
     // once with a longer term; the unused days of the current term are carried
     // over, so a paid-for period is never thrown away.
@@ -1886,7 +1875,7 @@ export class BusinessModulesService implements OnModuleInit {
       const current = paid.paidUntil;
       const from =
         current && current.getTime() > Date.now() ? current : new Date();
-      targetPaidUntil = addMonths(from, months);
+      targetPaidUntil = addTerm(from, months, minutes);
     } else {
       const chargeable = view.modules.filter(
         (module) => module.billable && !module.purchased && module.price > 0,
@@ -1894,26 +1883,29 @@ export class BusinessModulesService implements OnModuleInit {
       basePrice = chargeable.reduce((sum, module) => sum + module.price, 0);
     }
     const term = this.managementTerms(basePrice, industry.discounts).find(
-      (item) => item.months === months,
+      (item) =>
+        minutes != null
+          ? item.minutes === minutes
+          : item.minutes === null && item.months === months,
     );
     const amount = term?.price ?? 0;
     const purchaseExpiresAt = isExtension
       ? targetPaidUntil
-      : months > 0
-        ? addMonths(new Date(), months)
+      : months > 0 || minutes
+        ? addTerm(new Date(), months, minutes)
         : null;
     if (amount <= 0) {
       await this.activatePackage(
         workspace.id,
         packageKey,
         months,
-        targetPaidUntil,
+        purchaseExpiresAt,
       );
       return {
         free: true,
         activated: true,
         extended: isExtension,
-        paidUntil: targetPaidUntil?.toISOString() ?? null,
+        paidUntil: purchaseExpiresAt?.toISOString() ?? null,
       };
     }
 
@@ -1926,6 +1918,7 @@ export class BusinessModulesService implements OnModuleInit {
           userId,
           amount,
           months,
+          termMinutes: minutes,
           status: 'PAID',
           clientRefId: randomBytes(16).toString('hex'),
           paidAt: new Date(),
@@ -1947,7 +1940,7 @@ export class BusinessModulesService implements OnModuleInit {
         workspace.id,
         packageKey,
         months,
-        isExtension ? targetPaidUntil : undefined,
+        purchaseExpiresAt ?? undefined,
       );
       await this.recordModuleInvoice(purchase, { isExtension });
       await this.notifications.notify({
@@ -1984,6 +1977,7 @@ export class BusinessModulesService implements OnModuleInit {
         userId,
         amount,
         months,
+        termMinutes: minutes,
         clientRefId,
         // For a renewal the target expiry is fixed up-front so a slow callback
         // still credits the carried-over days.
@@ -2417,14 +2411,18 @@ export class BusinessModulesService implements OnModuleInit {
     // time, so the days carried over from the previous term are not lost when
     // the callback arrives late.
     const isExtension = isPackage && Boolean(purchase.expiresAt);
+    // A dev-only minute purchase also needs a minute-aware expiry.
+    const resolvedExpiresAt =
+      purchase.expiresAt ??
+      (purchase.months > 0 || purchase.termMinutes
+        ? addTerm(new Date(), purchase.months, purchase.termMinutes)
+        : null);
     await this.prisma.businessModulePurchase.update({
       where: { id: purchase.id },
       data: {
         status: 'PAID',
         paidAt: new Date(),
-        expiresAt:
-          purchase.expiresAt ??
-          (purchase.months > 0 ? addMonths(new Date(), purchase.months) : null),
+        expiresAt: resolvedExpiresAt,
       },
     });
     if (isPackage) {
@@ -2432,7 +2430,7 @@ export class BusinessModulesService implements OnModuleInit {
         purchase.workspaceId,
         purchase.moduleKey.slice('package:'.length),
         purchase.months,
-        purchase.expiresAt ?? undefined,
+        resolvedExpiresAt ?? undefined,
       );
     } else {
       await this.activateModule(

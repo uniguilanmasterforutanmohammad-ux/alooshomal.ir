@@ -1,12 +1,17 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsInt,
+  IsIn,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
 } from 'class-validator';
+
+import { PLAN_PERIOD_MONTHS } from '../../common/plans';
 
 /**
  * Body of the mid-term add-on purchase: which businesses the «بسته مدیریت
@@ -14,6 +19,27 @@ import {
  * the running subscription.
  */
 export class AddonCheckoutDto {
+  @ApiPropertyOptional({
+    enum: PLAN_PERIOD_MONTHS,
+    description:
+      'طول دوره‌ی «بسته مدیریت کسب‌وکار» به ماه (مستقل از اشتراک).',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @IsIn(PLAN_PERIOD_MONTHS)
+  months?: number;
+
+  @ApiPropertyOptional({
+    example: 1,
+    description:
+      'دوره‌ی آزمایشی «بسته مدیریت کسب‌وکار» بر حسب دقیقه (فقط لوکال).',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  minutes?: number;
+
   @ApiPropertyOptional({
     type: [String],
     description:

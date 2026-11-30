@@ -66,6 +66,60 @@ export class CheckoutSubscriptionDto {
   months?: number;
 
   /**
+   * Dev-only short term in minutes («۱ دقیقه» / «۲ دقیقه»). Only honoured
+   * outside production so a subscription can be made to expire quickly when
+   * testing locally. Ignored in production.
+   */
+  @ApiPropertyOptional({
+    example: 1,
+    description:
+      'دوره‌ی آزمایشی بر حسب دقیقه (فقط در محیط توسعه/لوکال برای تست انقضا).',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  termMinutes?: number;
+
+  /**
+   * The business this subscription term belongs to. Each business owns its own
+   * subscription, so the plan is applied to (and expires for) that workspace.
+   */
+  @ApiPropertyOptional({
+    example: 'clx123',
+    description:
+      'شناسه‌ی کسب‌وکاری که این اشتراک برای آن خریداری می‌شود (خالی = حساب کاربر).',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  workspaceId?: string;
+
+  /**
+   * Term of the «بسته مدیریت کسب‌وکار» bought with this checkout. Independent
+   * from the subscription term; when omitted the subscription term is used.
+   */
+  @ApiPropertyOptional({
+    enum: PLAN_PERIOD_MONTHS,
+    description:
+      'طول دوره‌ی «بسته مدیریت کسب‌وکار» به ماه (مستقل از دوره‌ی اشتراک).',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @IsIn(PLAN_PERIOD_MONTHS)
+  managementMonths?: number;
+
+  @ApiPropertyOptional({
+    example: 1,
+    description:
+      'دوره‌ی آزمایشی «بسته مدیریت کسب‌وکار» بر حسب دقیقه (فقط لوکال).',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  managementMinutes?: number;
+
+  /**
    * Internal page to return to after the gateway callback (e.g.
    * `/dashboard/onboarding`). Only same-site absolute paths are accepted.
    */

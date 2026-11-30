@@ -20,7 +20,63 @@
 > می‌کند و منبع یکتای آن `apps/web/lib/version.ts` است (نمایش در فوتر پنل کاربری و
 > صفحات عمومی). ایجنت پس از اتمام و تست هر تغییر، به‌طور خودکار و بر اساس حجم درخواست
 > نسخه را بالا می‌برد: تغییرات بزرگ/شکستن‌ساز → `MAJOR`، قابلیت جدید → `MINOR`،
-> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v4.115.2**.
+> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.0.0**.
+
+## ۱۴۰۵/۰۹/۰۹ — اشتراک و بسته‌ی مدیریت به‌ازای هر کسب‌وکار + دوره‌های دقیقه‌ای (توسعه) — نسخه `v5.0.0`
+
+**هدف:** اشتراک‌ها بر اساس هر کسب‌وکارِ ساخته‌شده‌ی کاربر شوند (نه حساب کاربر) و
+دوره‌ی زمانی اشتراک از دوره‌ی «بسته مدیریت کسب‌وکار» **مستقل** باشد. با انقضای
+اشتراک، همان کسب‌وکار به «رایگان» برگردد ولی داده‌ها و بسته‌ی مدیریتش باقی بماند؛
+با انقضای بسته‌ی مدیریت، کنترل ماژول‌ها متوقف شود و داده باقی بماند. یک کسب‌وکار
+می‌تواند اشتراک رایگان ولی بسته‌ی مدیریت پولی داشته باشد و تعداد کسب‌وکارها
+نامحدود است. همچنین در محیط توسعه دوره‌های آزمایشی «۱ دقیقه / ۲ دقیقه» برای تست
+سریع انقضا اضافه شد.
+
+**تغییرات (MAJOR — تغییر ساختار دیتابیس و رفتار):**
+- `apps/api/prisma/schema.prisma`: افزودن `planId/planStartedAt/planExpiresAt/
+  planTermMonths/planTermMinutes` به `BusinessWorkspace`؛ افزودن `workspaceId` و
+  `termMinutes` به `SubscriptionPayment` و `termMinutes` به `BusinessModulePurchase`.
+- `apps/api/src/common/plans.ts`: توابع `addTerm`، `resolveEffectivePlan`،
+  `DEV_MINUTE_TERMS`، `isDevMinuteTerm`، `devMinuteTermLabel` (دوره‌های دقیقه‌ای
+  فقط خارج از production).
+- `apps/api/src/subscriptions/subscriptions.service.ts`: `workspacePlan`،
+  `limitsForWorkspace`، `subscriptionTermMonthsForWorkspace`،
+  `applyPlanToWorkspace`، `reconcileExpiredWorkspacePlans`؛ `mySubscriptions`
+  آرایه‌ی `workspaces` و بسته‌ی کسب‌وکار فعال را برمی‌گرداند؛ `enforceNotExceeded`
+  سهمیه‌ی کارت/بیولینک را به‌ازای هر کسب‌وکار می‌سنجد.
+- `apps/api/src/subscriptions/subscriptions-payment.service.ts`: `checkout` با
+  `workspaceId`/`termMinutes`/`managementMonths`/`managementMinutes`؛ اعمال اشتراک
+  روی همان کسب‌وکار در کال‌بک؛ رفع محدودیت خرید بسته‌ی مدیریت روی اشتراک رایگان؛
+  دوره‌ی بسته‌ی مدیریت مستقل از اشتراک.
+- `apps/api/src/subscriptions/business-package.service.ts` و
+  `apps/api/src/business-modules/business-modules.service.ts`: ترم‌های بسته
+  مستقل از دوره‌ی اشتراک، افزودن دوره‌های دقیقه‌ای، حذف گارد «رایگان نمی‌تواند
+  مدیریت بخرد» و حذف سقف تعداد کسب‌وکار.
+- `apps/api/src/biolinks/*.ts`، `apps/api/src/businesscards/*.ts`: ماسک فیلدهای
+  عمومی از روی پلنِ **کسب‌وکار** (با بازگشت به پلن مالک) اعمال می‌شود.
+- `apps/api/src/subscriptions/subscriptions.controller.ts`: مسیر عمومی
+  `GET /subscriptions/terms` و ارسال پارامترهای تازه.
+- `apps/api/src/subscriptions/subscriptions-expiry.job.ts`: پاک‌سازی خودکار
+  کسب‌وکارهای منقضی هم در همان کار زمان‌بندی‌شده انجام می‌شود.
+- `apps/web/app/dashboard/subscriptions/page.tsx`، `apps/web/lib/plan-periods.ts`،
+  `apps/web/lib/api/types/subscriptions.ts`، `apps/web/components/business/
+  ManagementNudge.tsx`، `apps/web/app/dashboard/business/overview/page.tsx`:
+  نمایش دوره‌های دقیقه‌ای (توسعه)، برچسب ترم بسته، حذف متن سقف کسب‌وکار و پنهان‌کردن
+  نادج بسته‌ی پایه‌ی رایگان.
+- `docker-compose.dev.yml`: متغیر `PLAN_MINUTE_TERMS` (پیش‌فرض `1,2`).
+- `docs/API.md`: مستندسازی مدل اشتراک هر کسب‌وکار، پارامترهای جدید و مسیر `terms`.
+
+**تأیید/تست:**
+- `npx tsc --noEmit` برای `apps/api` و `apps/web`: بدون خطا. `eslint` روی
+  فایل‌های تغییریافته: بدون خطا. `python3 scripts/check_api_docs.py`: ۸۶ کنترلر /
+  ۷۷۶ مسیر، بدون خطا. `python3 scripts/sync_install.py --check`: `patched: 0 added: 0`.
+- تست عملی با دیتابیس محلی (توکن JWT کاربر نمونه): خرید اشتراک «بلاس» با
+  `termMinutes=1` و `workspaceId` → پرداخت موفق و ثبت `planExpiresAt` یک دقیقه
+  بعد و `planTermMinutes=1` روی همان کسب‌وکار؛ پس از یک دقیقه `GET
+  /subscriptions/me` همان کسب‌وکار را `رایگان` گزارش کرد در حالی که بسته‌ی مدیریت
+  «کسب‌وکار عمومی» فعال ماند.
+- خرید بسته‌ی مدیریت «اقامت و سفر» با `minutes=1` روی همان کسب‌وکارِ رایگان →
+  پرداخت موفق، `expiresAt`/`paidUntil` یک دقیقه بعد و فعال‌شدن ماژول‌ها.
 
 ## ۱۴۰۵/۰۹/۰۹ — رفع خوانایی بخش «بسته‌های مدیریت کسب‌وکار خریداری‌شده» در حالت دارک — نسخه `v4.115.2`
 

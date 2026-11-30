@@ -15,6 +15,7 @@ import {
 
 import {
   addMonths,
+  addTerm,
   DEFAULT_PLAN,
   DEFAULT_PLANS,
   DEFAULT_HIDDEN_LINK_FIELDS,
@@ -23,6 +24,7 @@ import {
   isFreePlan,
   planLimitsFrom,
   PlanLimits,
+  resolveEffectivePlan,
 } from '../common/plans';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ActivityService } from '../activity/activity.service';
@@ -30,6 +32,7 @@ import { FINANCE_SOURCE_TYPES } from '../finance/finance.constants';
 import { PrismaService } from '../prisma/prisma.service';
 import { BusinessPackageService } from './business-package.service';
 import { SubscriptionsPaymentService } from './subscriptions-payment.service';
+import { currentWorkspaceId } from '../business-modules/workspace-context';
 import { buildSubscriptionInvoiceLines } from './subscription-invoice';
 import { CreatePlanDto } from './dto/create-plan.dto';
 import { DecideSubscriptionDto } from './dto/decide-subscription.dto';
@@ -419,6 +422,136 @@ export class SubscriptionsService implements OnModuleInit {
     return [1, 3, 6, 12].includes(months) ? months : 1;
   }
 
+  /** Loads a workspace plus the owner data needed to resolve its plan. */
+  private async loadWorkspacePlan(workspaceId: string) {
+    return this.prisma.businessWorkspace.findUnique({
+      where: { id: workspaceId },
+      select: {
+        id: true,
+        ownerId: true,
+        planId: true,
+        planStartedAt: true,
+        planExpiresAt: true,
+        planTermMonths: true,
+        planTermMinutes: true,
+        plan: true,
+        owner: {
+          select: { planId: true, planExpiresAt: true, plan: true },
+        },
+      },
+    });
+  }
+
+  /**
+   * Effective plan («اشتراک») of one business. The workspace's own plan wins;
+   * when its term has run out — or the workspace has none — the owner's legacy
+   * plan is used, and finally the built-in free defaults. This is the
+   * per-business counterpart of {@link limitsForUser}: each business owns its
+   * own subscription term, independent from every other business.
+   */
+  async workspacePlan(workspaceId: string, now = new Date()) {
+    const workspace = await this.loadWorkspacePlan(workspaceId);
+    if (!workspace) return null;
+    const plan = resolveEffectivePlan(
+      { plan: workspace.plan, planExpiresAt: workspace.planExpiresAt },
+      {
+        plan: workspace.owner?.plan,
+        planExpiresAt: workspace.owner?.planExpiresAt,
+      },
+      now,
+    );
+    return { workspace, plan };
+  }
+
+  /** Limits of the plan a single business runs on. */
+  async limitsForWorkspace(workspaceId: string): Promise<PlanLimits> {
+    const found = await this.workspacePlan(workspaceId);
+    return planLimitsFrom(found?.plan ?? null);
+  }
+
+  /**
+   * Term length (months) of the subscription a business runs on. The
+   * «مدیریت کسب‌وکار» package term is deliberately *not* pinned to this — the
+   * two time windows are independent.
+   */
+  async subscriptionTermMonthsForWorkspace(
+    workspaceId: string,
+  ): Promise<number> {
+    const found = await this.workspacePlan(workspaceId);
+    const months = found?.workspace.planTermMonths ?? 1;
+    return [1, 3, 6, 12].includes(months) ? months : 1;
+  }
+
+  /**
+   * Apply a plan (plus the term the buyer chose) to one business. Re-buying the
+   * same plan before its term ends extends from the current expiry; a different
+   * plan starts now. `minutes` is the dev-only short term used for local expiry
+   * testing.
+   */
+  async applyPlanToWorkspace(
+    tx: Prisma.TransactionClient,
+    workspaceId: string,
+    planId: string,
+    months = 1,
+    minutes: number | null = null,
+    at: Date = new Date(),
+  ): Promise<{ startsAt: Date | null; expiresAt: Date | null }> {
+    const current = await tx.businessWorkspace.findUnique({
+      where: { id: workspaceId },
+      select: { planId: true, planExpiresAt: true },
+    });
+    let startsAt: Date | null = null;
+    let expiresAt: Date | null = null;
+    if (months > 0 || minutes) {
+      const activeTerm =
+        current?.planId === planId &&
+        current.planExpiresAt &&
+        current.planExpiresAt.getTime() > at.getTime()
+          ? current.planExpiresAt
+          : at;
+      startsAt = activeTerm;
+      expiresAt = addTerm(activeTerm, months, minutes);
+    }
+    await tx.businessWorkspace.update({
+      where: { id: workspaceId },
+      data: {
+        planId,
+        planStartedAt: startsAt,
+        planExpiresAt: expiresAt,
+        planTermMonths: months > 0 ? months : 1,
+        planTermMinutes: minutes ?? null,
+      },
+    });
+    return { startsAt, expiresAt };
+  }
+
+  /**
+   * Bring every expired per-business subscription back to the free plan, and
+   * renew an already-free workspace's term, mirroring
+   * {@link reconcileExpiredPlans} for the workspace-scoped model.
+   */
+  async reconcileExpiredWorkspacePlans(now = new Date()) {
+    const freeId = await this.freePlanId();
+    if (!freeId) return { downgraded: 0 };
+    const nextExpiry = addMonths(now, FREE_PLAN_MONTHS);
+    // Paid terms that ran out drop to free; the free plan itself is renewed so
+    // a workspace never stays on an expired free term.
+    const downgraded = await this.prisma.businessWorkspace.updateMany({
+      where: {
+        planId: { not: null },
+        planExpiresAt: { lte: now },
+      },
+      data: {
+        planId: freeId,
+        planExpiresAt: nextExpiry,
+        planTermMonths: FREE_PLAN_MONTHS,
+        planTermMinutes: null,
+        planStartedAt: now,
+      },
+    });
+    return { downgraded: downgraded.count };
+  }
+
   /**
    * «ارتقا فقط»: a user may never move to a *lower* plan (e.g. از بلاس به اکو).
    * Sideways/upward moves and the free-plan upgrade path stay allowed.
@@ -511,6 +644,13 @@ export class SubscriptionsService implements OnModuleInit {
           id: true,
           name: true,
           industryKey: true,
+          isDefault: true,
+          planId: true,
+          planStartedAt: true,
+          planExpiresAt: true,
+          planTermMonths: true,
+          planTermMinutes: true,
+          plan: true,
           modules: {
             where: { enabled: true, paidUntil: { not: null } },
             select: { paidUntil: true },
@@ -578,16 +718,69 @@ export class SubscriptionsService implements OnModuleInit {
       activeStarts.length > 0
         ? new Date(Math.min(...activeStarts.map((date) => date.getTime())))
         : null;
+    const businessPackages = activePackages.map((item) => ({
+      ...item,
+      label: labelByKey.get(item.packageKey) ?? item.packageKey,
+    }));
+    const managementByWorkspace = new Map(
+      businessPackages.map((item) => [item.workspaceId, item]),
+    );
+    // «اشتراک هر کسب‌وکار»: each business owns its own subscription term,
+    // independent from the others and from its management package.
+    const workspaceSubscriptions = workspaces.map((workspace) => {
+      const effective = resolveEffectivePlan(
+        { plan: workspace.plan, planExpiresAt: workspace.planExpiresAt },
+        {
+          plan: account?.plan ?? null,
+          planExpiresAt: account?.planExpiresAt ?? null,
+        },
+        now,
+      );
+      return {
+        id: workspace.id,
+        name: workspace.name,
+        industryKey: workspace.industryKey,
+        planId: effective?.id ?? workspace.planId ?? null,
+        planName: effective?.name ?? DEFAULT_PLAN.name,
+        planStartedAt: workspace.planStartedAt,
+        planExpiresAt: workspace.planExpiresAt,
+        planTermMonths: workspace.planTermMonths,
+        planTermMinutes: workspace.planTermMinutes,
+        isFree: !effective || isFreePlan(effective),
+        management: managementByWorkspace.get(workspace.id) ?? null,
+      };
+    });
+    // The panel is business-scoped: the top-level plan reflects the active
+    // workspace, so the «اشتراک فعلی» tab shows the current business's term.
+    const activeWorkspaceId = currentWorkspaceId() ?? null;
+    const activeWorkspace =
+      workspaces.find((row) => row.id === activeWorkspaceId) ??
+      workspaces.find((row) => row.isDefault) ??
+      workspaces[0] ??
+      null;
+    const activePlan = activeWorkspace
+      ? resolveEffectivePlan(
+          {
+            plan: activeWorkspace.plan,
+            planExpiresAt: activeWorkspace.planExpiresAt,
+          },
+          {
+            plan: account?.plan ?? null,
+            planExpiresAt: account?.planExpiresAt ?? null,
+          },
+          now,
+        )
+      : (account?.plan ?? null);
     return {
-      plan: account?.plan ?? null,
-      planStartedAt,
-      planExpiresAt: account?.planExpiresAt ?? null,
+      plan: activePlan ?? null,
+      planStartedAt: activeWorkspace?.planStartedAt ?? planStartedAt,
+      planExpiresAt: activeWorkspace
+        ? activeWorkspace.planExpiresAt
+        : (account?.planExpiresAt ?? null),
       requests,
       payments,
-      businessPackages: activePackages.map((item) => ({
-        ...item,
-        label: labelByKey.get(item.packageKey) ?? item.packageKey,
-      })),
+      businessPackages,
+      workspaces: workspaceSubscriptions,
     };
   }
 
@@ -1105,17 +1298,35 @@ export class SubscriptionsService implements OnModuleInit {
   }
 
   async enforceNotExceeded(userId: string, kind: 'biolink' | 'businessCard') {
-    await this.ensureDefaultPlanForUser(userId);
-    const limits = await this.limitsForUser(userId);
+    // Each business owns its own subscription and its own card/biolink, so the
+    // quota is counted per workspace; a request without a workspace falls back
+    // to the owner-level legacy quota.
+    const requestedId = currentWorkspaceId() ?? null;
+    const workspace = requestedId
+      ? await this.prisma.businessWorkspace.findFirst({
+          where: { id: requestedId, ownerId: userId },
+          select: { id: true },
+        })
+      : null;
+    const limits = workspace
+      ? await this.limitsForWorkspace(workspace.id)
+      : await (async () => {
+          await this.ensureDefaultPlanForUser(userId);
+          return this.limitsForUser(userId);
+        })();
     if (kind === 'biolink') {
-      const count = await this.prisma.biolink.count({ where: { userId } });
+      const count = await this.prisma.biolink.count({
+        where: workspace ? { userId, workspaceId: workspace.id } : { userId },
+      });
       if (count >= limits.maxBiolinks) {
         throw new ForbiddenException(
           `سقف اشتراک شما (${limits.maxBiolinks} بیولینک) تکمیل شده است. برای ساخت بیشتر اشتراک خود را ارتقا دهید.`,
         );
       }
     } else {
-      const count = await this.prisma.businessCard.count({ where: { userId } });
+      const count = await this.prisma.businessCard.count({
+        where: workspace ? { userId, workspaceId: workspace.id } : { userId },
+      });
       if (count >= limits.maxBusinessCards) {
         throw new ForbiddenException(
           `سقف اشتراک شما (${limits.maxBusinessCards} کارت ویزیت) تکمیل شده است. برای ساخت بیشتر اشتراک خود را ارتقا دهید.`,

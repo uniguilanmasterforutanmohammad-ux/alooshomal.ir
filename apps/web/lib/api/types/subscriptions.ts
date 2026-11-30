@@ -69,6 +69,26 @@ export interface MySubscriptions {
   payments?: SubscriptionPayment[];
   /** «بسته مدیریت کسب‌وکار»هایی که کاربر خریده و هنوز معتبرند. */
   businessPackages?: ActiveBusinessPackage[];
+  /**
+   * «اشتراک هر کسب‌وکار»: هر کسب‌وکار دوره‌ی اشتراک و بسته‌ی مدیریت مستقل خود
+   * را دارد (پایان‌یافته‌ها به رایگان برمی‌گردند).
+   */
+  workspaces?: WorkspaceSubscription[];
+}
+
+export interface WorkspaceSubscription {
+  id: string;
+  name: string;
+  industryKey: string;
+  planId: string | null;
+  planName: string;
+  planStartedAt: string | null;
+  planExpiresAt: string | null;
+  planTermMonths: number;
+  /** دوره‌ی آزمایشی دقیقه‌ای (فقط محیط توسعه). */
+  planTermMinutes?: number | null;
+  isFree: boolean;
+  management: ActiveBusinessPackage | null;
 }
 
 export interface ActiveBusinessPackage {

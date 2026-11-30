@@ -1445,6 +1445,7 @@ model SubscriptionPlan {
 
   userSubscriptions UserSubscription[]
   planUsers         User[]
+  workspaceSubscriptions BusinessWorkspace[]
   rewards           Reward[]
   /// PayPing «آیتم مالی» code mirrored from this plan (`POST /v1/product`).
   paypingProductCode String? @unique
@@ -1503,6 +1504,9 @@ model SubscriptionPayment {
   id            String        @id @default(cuid())
   userId        String
   planId        String
+  /// The business this subscription term belongs to, when bought per-workspace
+  /// (null on legacy, account-scoped payments).
+  workspaceId   String?
   /// Amount in Toman, snapshotted from the plan at checkout time.
   amount        Int
   /// Part of `amount` that buys the «بسته مدیریت کسب‌وکار» add-on (0 when the
@@ -1538,6 +1542,8 @@ model SubscriptionPayment {
   businessPackages Json?
   /// Purchased term length in months (1 = monthly; 3/6/12 = discounted terms).
   months        Int           @default(1)
+  /// Dev-only short term in minutes (local testing of expiry). Null in prod.
+  termMinutes   Int?
   status        PaymentStatus @default(PENDING)
   clientRefId   String        @unique
   /// PayPing payment code returned by `POST /v3/pay`.
@@ -1559,9 +1565,11 @@ model SubscriptionPayment {
   user         User              @relation("UserSubscriptionPayments", fields: [userId], references: [id], onDelete: Cascade)
   plan         SubscriptionPlan  @relation(fields: [planId], references: [id], onDelete: Restrict)
   subscription UserSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  workspace    BusinessWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
   @@index([planId])
+  @@index([workspaceId])
   @@index([status])
   @@map("subscription_payments")
 }
@@ -2091,12 +2099,29 @@ model BusinessWorkspace {
   /// Data captured by the «شروع آسان» business step (title, city, category,
   /// mobile, address) before the business card exists.
   onboardingData Json?
+  /// Per-business subscription («اشتراک») — the plan this workspace runs on.
+  /// Each business owns its own term, independent from the others and from the
+  /// «مدیریت کسب‌وکار» package's term. A null `planId` falls back to the
+  /// owner's legacy plan; an expired paid term falls back to the free plan.
+  planId         String?
+  /// When the current subscription term of this business started.
+  planStartedAt  DateTime?
+  /// End of this business's paid subscription term (null = free / no expiry).
+  /// When it passes, the workspace falls back to the free plan lazily.
+  planExpiresAt  DateTime?
+  /// Term length this business's current plan was bought for (months).
+  planTermMonths Int @default(1)
+  /// Short dev-only term in minutes. Set only in local/dev when a «۱ دقیقه» /
+  /// «۲ دقیقه» plan is bought to test expiry; null in production.
+  planTermMinutes Int?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   owner           User                          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  plan            SubscriptionPlan?             @relation(fields: [planId], references: [id], onDelete: SetNull)
   modules         BusinessModuleActivation[]
   purchases       BusinessModulePurchase[]
+  subscriptionPayments SubscriptionPayment[]
   properties      AccommodationProperty[]
   channels        AccommodationChannel[]
   bookingRequests AccommodationBookingRequest[]
@@ -2136,6 +2161,7 @@ model BusinessWorkspace {
 
   @@index([ownerId])
   @@index([industryKey])
+  @@index([planId])
   @@map("business_workspaces")
 }
 
@@ -2246,6 +2272,8 @@ model BusinessModulePurchase {
   userId      String
   amount      Int
   months      Int       @default(12)
+  /// Dev-only short term in minutes (local testing of expiry). Null in prod.
+  termMinutes Int?
   status      String    @default("PENDING")
   clientRefId String    @unique
   paymentCode String?   @unique

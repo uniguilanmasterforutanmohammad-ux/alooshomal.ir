@@ -18,6 +18,10 @@ services:
       - ${DOCKER_DNS_SERVER:-1.1.1.1}
     environment:
       NODE_ENV: development
+      # Local-only support for minute-based plan/management terms («۱ دقیقه» /
+      # «۲ دقیقه») so subscription and package expiry can be tested quickly.
+      # Empty in production (the API also ignores this when NODE_ENV=production).
+      PLAN_MINUTE_TERMS: ${PLAN_MINUTE_TERMS:-1,2}
 
   web:
     build:

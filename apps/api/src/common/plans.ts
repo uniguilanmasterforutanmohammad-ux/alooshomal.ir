@@ -193,6 +193,114 @@ export function addMonths(from: Date, months: number): Date {
   return date;
 }
 
+/**
+ * End of a subscription / management term. In every environment except
+ * production a dev-only `minutes` value overrides the month maths, so a very
+ * short term («۱ دقیقه» / «۲ دقیقه») can be bought to test expiry locally.
+ */
+export function addTerm(
+  from: Date,
+  months: number,
+  minutes?: number | null,
+): Date {
+  if (minutes && Number.isFinite(minutes) && minutes > 0) {
+    return new Date(from.getTime() + minutes * 60_000);
+  }
+  return addMonths(from, months);
+}
+
+/** True outside production — the only environment where minute terms exist. */
+export function isLocalPlanEnvironment(): boolean {
+  return process.env.NODE_ENV !== 'production';
+}
+
+function parseDevMinuteTerms(): number[] {
+  if (!isLocalPlanEnvironment()) return [];
+  const raw = process.env.PLAN_MINUTE_TERMS ?? '1,2';
+  return Array.from(
+    new Set(
+      raw
+        .split(',')
+        .map((value) => Number.parseInt(value.trim(), 10))
+        .filter((value) => Number.isFinite(value) && value > 0 && value <= 1440),
+    ),
+  )
+    .sort((a, b) => a - b)
+    .slice(0, 8);
+}
+
+/**
+ * Dev-only, minute-based plan terms offered alongside the normal months terms
+ * (e.g. `[1, 2]` for «۱ دقیقه» / «۲ دقیقه»). Always empty in production.
+ */
+export const DEV_MINUTE_TERMS: number[] = parseDevMinuteTerms();
+
+/** Whether a client-supplied minute term is one of the allowed dev values. */
+export function isDevMinuteTerm(value: unknown): value is number {
+  const minutes = Number(value);
+  return (
+    Number.isFinite(minutes) && DEV_MINUTE_TERMS.includes(minutes)
+  );
+}
+
+const FA_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+
+/** «۲ دقیقه» — Persian label of a dev minute term. */
+export function devMinuteTermLabel(minutes: number): string {
+  const text = String(Math.max(0, Math.floor(minutes))).replace(
+    /\d/g,
+    (digit) => FA_DIGITS[Number(digit)],
+  );
+  return `${text} دقیقه`;
+}
+
+/** Minimal shape shared by a workspace's own plan and the owner's plan. */
+export interface PlanRefLike {
+  id?: string;
+  name: string;
+  maxBiolinks: number;
+  maxBusinessCards: number;
+  maxBusinesses?: number | null;
+  showSocialLinks: boolean;
+  hiddenFields?: string[] | null;
+}
+
+/** One scope (workspace or owner) that may carry a plan with its own expiry. */
+export interface ScopedPlanRef {
+  plan?: PlanRefLike | null;
+  planExpiresAt?: Date | null;
+}
+
+/** True when a scoped plan exists but its term has already run out. */
+export function planRefExpired(
+  ref: ScopedPlanRef | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  return Boolean(ref?.planExpiresAt && ref.planExpiresAt.getTime() <= now.getTime());
+}
+
+/**
+ * Effective plan for a business, in order of precedence:
+ *   ۱. the workspace's own plan (falling back to free when its term expired),
+ *   ۲. the owner's legacy plan (falling back to free when expired),
+ *   ۳. the built-in free defaults (`null`).
+ * Subscription and «مدیریت کسب‌وکار» terms are independent, so only the plan
+ * (not the package) is resolved here.
+ */
+export function resolveEffectivePlan(
+  workspace: ScopedPlanRef | null | undefined,
+  owner: ScopedPlanRef | null | undefined,
+  now: Date = new Date(),
+): PlanRefLike | null {
+  if (workspace?.plan) {
+    return planRefExpired(workspace, now) ? null : workspace.plan;
+  }
+  if (owner?.plan) {
+    return planRefExpired(owner, now) ? null : owner.plan;
+  }
+  return null;
+}
+
 /** Fallback limits used when a user has no plan row yet (brand new account). */
 export const DEFAULT_PLAN: PlanDefinition = DEFAULT_PLANS[0];
 

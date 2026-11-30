@@ -22,6 +22,28 @@ export function isFreePlan(plan: { name: string } | null | undefined): boolean {
   return plan?.name === FREE_PLAN_NAME;
 }
 
+const FA_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+
+/** «۲ دقیقه» — label of a dev-only minute term. */
+export function faMinuteLabel(minutes: number): string {
+  const text = String(Math.max(0, Math.floor(minutes))).replace(
+    /\d/g,
+    (digit) => FA_DIGITS[Number(digit)],
+  );
+  return `${text} دقیقه`;
+}
+
+/** Persian label of a management/subscription term (month or dev minute). */
+export function termLabel(term: {
+  months: number;
+  minutes?: number | null;
+  label?: string | null;
+}): string {
+  if (term.label) return term.label;
+  if (term.minutes) return faMinuteLabel(term.minutes);
+  return PLAN_PERIOD_LABELS[term.months as PlanPeriodMonths] ?? 'ماهانه';
+}
+
 type DiscountedPlan = Pick<
   SubscriptionPlan,
   'price' | 'discount3Months' | 'discount6Months' | 'discount12Months'

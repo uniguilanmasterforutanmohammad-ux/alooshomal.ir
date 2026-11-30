@@ -20,7 +20,7 @@ import type { Response } from 'express';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { ProfileCompleteGuard } from '../common/guards/profile-complete.guard';
-import { PLAN_PERIOD_MONTHS } from '../common/plans';
+import { DEV_MINUTE_TERMS, PLAN_PERIOD_MONTHS } from '../common/plans';
 import {
   GATEWAY_CALLBACK_BODY_SCHEMA,
   parseGatewayCallback,
@@ -45,6 +45,21 @@ export class SubscriptionsController {
   @ApiOperation({ summary: 'فهرست اشتراک‌های فعال' })
   plans() {
     return this.subscriptionsService.listPlans(true);
+  }
+
+  /**
+   * Billable terms offered by the checkout UIs. In every environment except
+   * production this also lists the dev-only minute terms («۱ دقیقه») used to
+   * test expiry locally; `minuteTerms` is empty in production.
+   */
+  @Public()
+  @Get('terms')
+  @ApiOperation({
+    summary:
+      'دوره‌های قابل خرید اشتراک و بسته مدیریت (ماهانه/سه‌ماهه/…؛ در محیط توسعه دوره‌های دقیقه‌ای)',
+  })
+  terms() {
+    return { months: [...PLAN_PERIOD_MONTHS], minuteTerms: DEV_MINUTE_TERMS };
   }
 
   @Get('plans/:planId/addon-quote')
@@ -117,7 +132,10 @@ export class SubscriptionsController {
     @CurrentUser() user: AuthUser,
     @Body() dto: AddonCheckoutDto,
   ) {
-    return this.payments.addonCheckout(user.id, dto?.workspaceIds, dto?.returnTo);
+    return this.payments.addonCheckout(user.id, dto?.workspaceIds, dto?.returnTo, {
+      months: dto?.months,
+      minutes: dto?.minutes,
+    });
   }
 
   @Post(':planId/checkout')
@@ -137,7 +155,11 @@ export class SubscriptionsController {
       dto?.months ?? 1,
       dto?.returnTo,
       {
+        workspaceId: dto?.workspaceId,
+        termMinutes: dto?.termMinutes,
         workspaceIds: dto?.workspaceIds,
+        managementMonths: dto?.managementMonths,
+        managementMinutes: dto?.managementMinutes,
         identity: dto?.identity,
         managementPackageKey: dto?.managementPackageKey,
         moduleStepIds: dto?.moduleStepIds,

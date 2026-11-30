@@ -13,6 +13,8 @@ interface SuggestedManagement {
   description: string;
   totalPrice: number;
   purchased: boolean;
+  /** بسته‌ی پایه‌ی «کسب‌وکار عمومی» که همیشه رایگان و فعال است. */
+  free?: boolean;
   paidUntil: string | null;
   canPurchase: boolean;
 }
@@ -42,7 +44,17 @@ export function ManagementNudge({
       .finally(() => setLoaded(true));
   }, [hydrated, token]);
 
-  if (!loaded || !suggested || suggested.purchased) return null;
+  // The base «کسب‌وکار عمومی» package is always free and active, so it never
+  // warrants a purchase/upgrade nudge.
+  if (
+    !loaded ||
+    !suggested ||
+    suggested.purchased ||
+    suggested.free ||
+    suggested.totalPrice <= 0
+  ) {
+    return null;
+  }
 
   const priceLabel =
     suggested.totalPrice > 0
@@ -66,9 +78,7 @@ export function ManagementNudge({
               بسته‌ی «{suggested.label}» برای کسب‌وکار شما آماده است
             </p>
             <p className="text-[11px] leading-6 text-muted">
-              {suggested.canPurchase
-                ? `برای فعال‌سازی ماژول‌های تخصصی این صنف، مدیریت کسب‌وکار را خریداری کنید (${priceLabel}).`
-                : 'برای خرید مدیریت کسب‌وکار، ابتدا اشتراک خود را به اکو یا پلاس ارتقا دهید.'}
+              {`برای فعال‌سازی ماژول‌های تخصصی این صنف، مدیریت کسب‌وکار را خریداری کنید (${priceLabel}).`}
             </p>
           </div>
         </div>

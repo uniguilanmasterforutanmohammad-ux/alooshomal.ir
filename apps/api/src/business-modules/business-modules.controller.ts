@@ -163,6 +163,7 @@ export class BusinessModulesController {
       key,
       dto.months,
       dto.returnTo,
+      dto.minutes,
     );
   }
 

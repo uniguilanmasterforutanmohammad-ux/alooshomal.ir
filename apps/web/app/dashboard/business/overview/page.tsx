@@ -223,7 +223,7 @@ function BusinessPanelContent() {
             </span>
           ) : null}
           <span className="rounded-full border border-[var(--vintage-border)] px-3 py-1.5 text-xs font-bold text-muted">
-            {workspace.capacity.used} از {workspace.capacity.max} کسب‌وکار
+            {workspace.capacity.used.toLocaleString('fa-IR')} کسب‌وکار
           </span>
           <button
             type="button"

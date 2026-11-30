@@ -27,9 +27,11 @@ import { printInvoiceDocument } from '@/lib/invoice-print';
 import {
   PLAN_PERIODS,
   PLAN_PERIOD_LABELS,
+  faMinuteLabel,
   isFreePlan,
   planDiscountPercent,
   planPriceForMonths,
+  termLabel,
   type PlanPeriodMonths,
 } from '@/lib/plan-periods';
 import { cn } from '@/lib/utils';
@@ -55,7 +57,13 @@ interface SuggestedManagement {
   label: string;
   description: string;
   totalPrice: number;
-  terms: Array<{ months: PlanPeriodMonths; price: number; discount: number }>;
+  terms: Array<{
+    months: PlanPeriodMonths;
+    minutes?: number | null;
+    label?: string;
+    price: number;
+    discount: number;
+  }>;
   purchased: boolean;
   /** بسته‌ی پایه‌ی «کسب‌وکار عمومی» که همیشه رایگان و فعال است. */
   free?: boolean;
@@ -90,6 +98,10 @@ export default function SubscriptionsPage() {
   const [loading, setLoading] = useState(true);
   const [busyPlanId, setBusyPlanId] = useState<string | null>(null);
   const [months, setMonths] = useState<PlanPeriodMonths>(1);
+  // Dev-only minute term for the subscription (local expiry testing), plus the
+  // minute options the API advertises (empty in production).
+  const [planMinutes, setPlanMinutes] = useState<number | null>(null);
+  const [devMinuteTerms, setDevMinuteTerms] = useState<number[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // «بسته مدیریت کسب‌وکار» add-on: which businesses are added to the cart for
@@ -112,9 +124,11 @@ export default function SubscriptionsPage() {
   // بسته‌ای که هنوز خریده نشده است.
   const [suggestedManagement, setSuggestedManagement] =
     useState<SuggestedManagement | null>(null);
-  const [managementTerm, setManagementTerm] = useState<
-    Record<string, PlanPeriodMonths>
-  >({});
+  // Index of the selected management term per package (an index rather than
+  // months, since dev minute terms also report `months: 1`).
+  const [managementTerm, setManagementTerm] = useState<Record<string, number>>(
+    {},
+  );
 
   const load = useCallback(async () => {
     try {
@@ -134,6 +148,16 @@ export default function SubscriptionsPage() {
         );
       } catch {
         setSuggestedManagement(null);
+      }
+      // Dev-only short terms; absent (empty) in production.
+      try {
+        const options = await api.get<{
+          months: number[];
+          minuteTerms: number[];
+        }>('/subscriptions/terms');
+        setDevMinuteTerms(options?.minuteTerms ?? []);
+      } catch {
+        setDevMinuteTerms([]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در بارگذاری');
@@ -245,7 +269,8 @@ export default function SubscriptionsPage() {
     setError(null);
     try {
       // The free plan always runs on a monthly term.
-      const planMonths = isFreePlan(plan) ? 1 : months;
+      const selectedMinutes = isFreePlan(plan) ? null : planMinutes;
+      const planMonths = isFreePlan(plan) || selectedMinutes ? 1 : months;
       const quote = quotes[plan.id];
       const workspaceIds = isFreePlan(plan)
         ? []
@@ -261,7 +286,11 @@ export default function SubscriptionsPage() {
       if (amount >= 1000) {
         const checkout = await api.post<SubscriptionCheckout>(
           `/subscriptions/${plan.id}/checkout`,
-          { months: planMonths, workspaceIds },
+          {
+            months: planMonths,
+            ...(selectedMinutes ? { termMinutes: selectedMinutes } : {}),
+            workspaceIds,
+          },
         );
         if (checkout?.wallet) {
           setMessage(
@@ -435,7 +464,7 @@ export default function SubscriptionsPage() {
 
   async function buyManagementPackage(
     pkg: SuggestedManagement,
-    term: PlanPeriodMonths,
+    term: { months: number; minutes?: number | null },
   ) {
     setBusyPlanId(`mgmt:${pkg.key}`);
     setError(null);
@@ -444,7 +473,8 @@ export default function SubscriptionsPage() {
       const result = await api.post<
         { url?: string; free?: boolean; wallet?: boolean; extended?: boolean }
       >(`/business-modules/managements/${pkg.key}/purchase`, {
-        months: term,
+        months: term.minutes ? 1 : term.months,
+        ...(term.minutes ? { minutes: term.minutes } : {}),
         returnTo: '/dashboard/subscriptions',
       });
       if (result?.url) {
@@ -679,6 +709,44 @@ export default function SubscriptionsPage() {
             );
           })}
         </div>
+        {devMinuteTerms.length > 0 ? (
+          <div className="mt-3 rounded-lg border border-dashed border-amber-400/60 bg-amber-50/60 p-2 dark:bg-amber-950/20">
+            <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+              دوره‌های آزمایشی (فقط محیط توسعه — برای تست انقضا):
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPlanMinutes(null)}
+                aria-pressed={planMinutes === null}
+                className={cn(
+                  'rounded-lg border px-3 py-1.5 text-[11px] font-bold transition',
+                  planMinutes === null
+                    ? 'border-brand bg-brand text-white'
+                    : 'border-[var(--vintage-border)] bg-[var(--vintage-surface)] text-ink hover:border-brand/50',
+                )}
+              >
+                دوره‌ی عادی
+              </button>
+              {devMinuteTerms.map((minutes) => (
+                <button
+                  key={minutes}
+                  type="button"
+                  onClick={() => setPlanMinutes(minutes)}
+                  aria-pressed={planMinutes === minutes}
+                  className={cn(
+                    'rounded-lg border px-3 py-1.5 text-[11px] font-bold transition',
+                    planMinutes === minutes
+                      ? 'border-amber-500 bg-amber-500 text-white'
+                      : 'border-[var(--vintage-border)] bg-[var(--vintage-surface)] text-ink hover:border-amber-400',
+                  )}
+                >
+                  {faMinuteLabel(minutes)}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <p className="mt-2 text-[11px] leading-5 text-muted">
           دوره‌های سه‌ماهه، شش‌ماهه و یک‌ساله بر پایه‌ی قیمت ماهانه و با تخفیف
           محاسبه می‌شوند؛ هرچه دوره بلندمدت‌تر، صرفه‌جویی بیشتر. پلن رایگان
@@ -711,19 +779,17 @@ export default function SubscriptionsPage() {
             </span>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            {suggestedPackage.terms.map((term) => {
+            {suggestedPackage.terms.map((term, termIdx) => {
               const active =
-                (managementTerm[suggestedPackage.key] ??
-                  suggestedPackage.terms[0]?.months ??
-                  1) === term.months;
+                (managementTerm[suggestedPackage.key] ?? 0) === termIdx;
               return (
                 <button
-                  key={term.months}
+                  key={termIdx}
                   type="button"
                   onClick={() =>
                     setManagementTerm((prev) => ({
                       ...prev,
-                      [suggestedPackage.key]: term.months,
+                      [suggestedPackage.key]: termIdx,
                     }))
                   }
                   className={cn(
@@ -733,7 +799,7 @@ export default function SubscriptionsPage() {
                       : 'border-[var(--vintage-border)] text-muted hover:border-brand/50',
                   )}
                 >
-                  {PLAN_PERIOD_LABELS[term.months]}
+                  {termLabel(term)}
                   {term.discount > 0 ? (
                     <span className="ms-1 font-normal">
                       ٪{term.discount.toLocaleString('fa-IR')} تخفیف
@@ -743,33 +809,31 @@ export default function SubscriptionsPage() {
               );
             })}
             {suggestedPackage.canPurchase ? (
-              <button
-                type="button"
-                onClick={() => {
-                  const term =
-                    managementTerm[suggestedPackage.key] ??
-                    suggestedPackage.terms[0]?.months ??
-                    1;
-                  void buyManagementPackage(suggestedPackage, term);
-                }}
-                disabled={busyPlanId === `mgmt:${suggestedPackage.key}`}
-                className="indeed-btn indeed-btn-primary ms-auto py-2 text-xs disabled:opacity-60"
-              >
-                {busyPlanId === `mgmt:${suggestedPackage.key}`
-                  ? 'در حال انتقال به درگاه...'
-                  : `خرید بسته — ${faPrice(
-                      suggestedPackage.terms.find(
-                        (term) =>
-                          term.months ===
-                          (managementTerm[suggestedPackage.key] ??
-                            suggestedPackage.terms[0]?.months ??
-                            1),
-                      )?.price ?? suggestedPackage.totalPrice,
-                    )}`}
-              </button>
+              (() => {
+                const selected =
+                  suggestedPackage.terms[
+                    managementTerm[suggestedPackage.key] ?? 0
+                  ] ?? suggestedPackage.terms[0];
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void buyManagementPackage(suggestedPackage, selected);
+                    }}
+                    disabled={busyPlanId === `mgmt:${suggestedPackage.key}`}
+                    className="indeed-btn indeed-btn-primary ms-auto py-2 text-xs disabled:opacity-60"
+                  >
+                    {busyPlanId === `mgmt:${suggestedPackage.key}`
+                      ? 'در حال انتقال به درگاه...'
+                      : `خرید بسته — ${faPrice(
+                          selected?.price ?? suggestedPackage.totalPrice,
+                        )}`}
+                  </button>
+                );
+              })()
             ) : (
               <span className="ms-auto rounded-lg border border-dashed border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-700 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
-                برای خرید این بسته ابتدا به اکو یا پلاس ارتقا دهید.
+                برای فعال‌سازی این بسته با پشتیبانی تماس بگیرید.
               </span>
             )}
           </div>

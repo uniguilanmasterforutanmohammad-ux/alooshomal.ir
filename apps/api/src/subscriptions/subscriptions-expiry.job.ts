@@ -34,9 +34,17 @@ export class SubscriptionsExpiryJob implements OnModuleInit {
   private async reconcile(): Promise<void> {
     try {
       const result = await this.subscriptions.reconcileExpiredPlans();
-      if (result.renewedFree > 0 || result.downgraded > 0) {
+      const workspaces =
+        await this.subscriptions.reconcileExpiredWorkspacePlans();
+      if (
+        result.renewedFree > 0 ||
+        result.downgraded > 0 ||
+        workspaces.downgraded > 0
+      ) {
         this.logger.log(
-          `subscription expiry sweep: ${result.downgraded} downgraded, ${result.renewedFree} free renewed`,
+          `subscription expiry sweep: ${result.downgraded} account downgraded, ` +
+            `${result.renewedFree} free renewed, ` +
+            `${workspaces.downgraded} business downgraded`,
         );
       }
     } catch (error) {

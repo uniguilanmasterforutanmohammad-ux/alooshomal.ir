@@ -8,7 +8,12 @@ import {
 import { BiolinkStatus, NotificationType } from '@prisma/client';
 
 import { FacetsCacheService } from '../common/facets-cache.service';
-import { applyPlanMask, planLimitsFrom } from '../common/plans';
+import {
+  applyPlanMask,
+  planLimitsFrom,
+  PlanRefLike,
+  resolveEffectivePlan,
+} from '../common/plans';
 import { BusinessModulesService } from '../business-modules/business-modules.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ActivityService } from '../activity/activity.service';
@@ -25,6 +30,25 @@ import { assertOwnedMediaUrls } from '../uploads/media-url';
 import { WalletService } from '../wallet/wallet.service';
 import { CreateBiolinkDto } from './dto/create-biolink.dto';
 import { UpdateBiolinkDto } from './dto/update-biolink.dto';
+
+/**
+ * The plan that governs a card/biolink's public field masking: the workspace's
+ * own subscription first (per-business), falling back to the owner's legacy
+ * plan and finally the free defaults.
+ */
+export function effectiveBiolinkPlan(row: {
+  user?: { plan?: PlanRefLike | null; planExpiresAt?: Date | null } | null;
+  workspace?: { plan?: PlanRefLike | null; planExpiresAt?: Date | null } | null;
+}): PlanRefLike | null {
+  return resolveEffectivePlan(
+    row.workspace
+      ? { plan: row.workspace.plan ?? null, planExpiresAt: row.workspace.planExpiresAt ?? null }
+      : null,
+    row.user
+      ? { plan: row.user.plan ?? null, planExpiresAt: row.user.planExpiresAt ?? null }
+      : null,
+  );
+}
 
 @Injectable()
 export class BiolinksService {
@@ -451,7 +475,8 @@ export class BiolinksService {
             isPublished: true,
           },
         },
-        user: { select: { plan: true, verifiedAt: true, identityVerifiedAt: true, businessLicenseVerifiedAt: true } },
+        user: { select: { plan: true, planExpiresAt: true, verifiedAt: true, identityVerifiedAt: true, businessLicenseVerifiedAt: true } },
+        workspace: { select: { plan: true, planExpiresAt: true } },
       },
     });
     if (!biolink) {
@@ -488,7 +513,8 @@ export class BiolinksService {
             isPublished: true,
           },
         },
-        user: { select: { plan: true, verifiedAt: true, identityVerifiedAt: true, businessLicenseVerifiedAt: true } },
+        user: { select: { plan: true, planExpiresAt: true, verifiedAt: true, identityVerifiedAt: true, businessLicenseVerifiedAt: true } },
+        workspace: { select: { plan: true, planExpiresAt: true } },
       },
     });
     return rows.map((row) => this.projectPublicBiolink(row));
@@ -519,13 +545,17 @@ export class BiolinksService {
         publishedAt: true,
         city: { select: { id: true, name: true } },
         business: { select: { id: true, name: true } },
-        user: { select: { plan: true, verifiedAt: true, identityVerifiedAt: true, businessLicenseVerifiedAt: true } },
+        user: { select: { plan: true, planExpiresAt: true, verifiedAt: true, identityVerifiedAt: true, businessLicenseVerifiedAt: true } },
+        workspace: { select: { plan: true, planExpiresAt: true } },
       },
     });
     // Hide the fields the owner's plan masks (e.g. contact details on «رایگان»)
     // and drop the `user` relation from the public payload.
     return rows.map((row) => {
-      const { user: _user, ...rest } = applyPlanMask(row, row.user?.plan);
+      const { user: _user, workspace: _workspace, ...rest } = applyPlanMask(
+        row,
+        effectiveBiolinkPlan(row),
+      );
       return {
         ...rest,
         ownerVerified: Boolean(row.user?.verifiedAt),
@@ -555,6 +585,17 @@ export class BiolinksService {
         verifiedAt: Date | null;
         identityVerifiedAt: Date | null;
         businessLicenseVerifiedAt: Date | null;
+        planExpiresAt?: Date | null;
+        plan: {
+          name: string;
+          maxBiolinks: number;
+          maxBusinessCards: number;
+          showSocialLinks: boolean;
+          hiddenFields: string[];
+        } | null;
+      } | null;
+      workspace?: {
+        planExpiresAt: Date | null;
         plan: {
           name: string;
           maxBiolinks: number;
@@ -573,7 +614,8 @@ export class BiolinksService {
     // The owner's plan name is surfaced on the public page as a small badge,
     // while `planHidesFields` lets the owner's own view warn that their plan
     // is masking fields instead of silently dropping them.
-    const limits = planLimitsFrom(biolink.user?.plan);
+    const effectivePlan = effectiveBiolinkPlan(biolink);
+    const limits = planLimitsFrom(effectivePlan);
     // Only expose the linked business card when it is itself publicly visible;
     // a link to a pending/unpublished card must not leak its slug.
     const linkedBusinessCard =
@@ -585,8 +627,8 @@ export class BiolinksService {
             link: this.linkedBusinessCardLink(biolink.businessCard.slug),
           }
         : null;
-    const { user: _user, businessCard: _businessCard, ...rest } =
-      applyPlanMask(biolink, biolink.user?.plan);
+    const { user: _user, workspace: _workspace, businessCard: _businessCard, ...rest } =
+      applyPlanMask(biolink, effectivePlan);
     return {
       ...rest,
       planName: limits.name,

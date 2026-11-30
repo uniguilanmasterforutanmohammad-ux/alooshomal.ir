@@ -14,6 +14,17 @@ export class PurchaseManagementDto {
   @Max(24)
   months?: number;
 
+  @ApiPropertyOptional({
+    example: 1,
+    description:
+      'دوره‌ی آزمایشی مدیریت بر حسب دقیقه (فقط محیط توسعه/لوکال).',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  minutes?: number;
+
   @ApiPropertyOptional({ description: 'مسیر بازگشت پس از پرداخت' })
   @IsOptional()
   @IsString()

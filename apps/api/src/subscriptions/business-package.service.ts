@@ -1,6 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { clamp } from '../common/pagination-meta';
+import {
+  DEV_MINUTE_TERMS,
+  devMinuteTermLabel,
+} from '../common/plans';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   getBusinessModule,
@@ -8,7 +12,11 @@ import {
 } from '../business-modules/business-modules.registry';
 
 export interface BusinessPackageTerm {
-  months: 1 | 3 | 6 | 12;
+  months: number;
+  /** Dev-only minute term (local expiry testing); null for month terms. */
+  minutes: number | null;
+  /** Persian label of the term, e.g. «ماهانه» / «۲ دقیقه». */
+  label: string;
   /** Total price of the term (Toman). */
   price: number;
   /** Discount percent applied to this term vs `price × months`. */
@@ -16,6 +24,13 @@ export interface BusinessPackageTerm {
 }
 
 const TERM_MONTHS = [1, 3, 6, 12] as const;
+
+const TERM_MONTH_LABELS: Record<number, string> = {
+  1: 'ماهانه',
+  3: 'سه‌ماهه',
+  6: 'شش‌ماهه',
+  12: 'یک‌ساله',
+};
 
 /**
  * Pricing and activation of one «مدیریت کسب‌وکار» package.
@@ -101,7 +116,7 @@ export class BusinessPackageService {
   async terms(packageKey: string): Promise<BusinessPackageTerm[]> {
     const data = await this.load(packageKey);
     if (!data) return [];
-    return TERM_MONTHS.map((months) => {
+    const monthTerms: BusinessPackageTerm[] = TERM_MONTHS.map((months) => {
       const discount =
         months === 1
           ? 0
@@ -113,6 +128,8 @@ export class BusinessPackageService {
       const percent = clamp(Math.round(discount), 0, 100);
       return {
         months,
+        minutes: null,
+        label: TERM_MONTH_LABELS[months] ?? `${months} ماهه`,
         discount: percent,
         price: Math.max(
           0,
@@ -120,12 +137,31 @@ export class BusinessPackageService {
         ),
       };
     });
+    // Local-only minute terms (e.g. «۱ دقیقه») so the package can be bought for
+    // a quick expiry test. Billed at the monthly price.
+    const minuteTerms: BusinessPackageTerm[] = DEV_MINUTE_TERMS.map(
+      (minutes) => ({
+        months: 1,
+        minutes,
+        label: devMinuteTermLabel(minutes),
+        discount: 0,
+        price: Math.max(0, Math.round(data.monthly)),
+      }),
+    );
+    return [...monthTerms, ...minuteTerms];
   }
 
   /** Price of one package term (0 when the package has no priced modules). */
   async termPrice(packageKey: string, months: number): Promise<number> {
     const terms = await this.terms(packageKey);
     return terms.find((term) => term.months === months)?.price ?? 0;
+  }
+
+  /** Monthly price of a package (used for the dev-only minute terms). */
+  async monthlyPrice(packageKey: string): Promise<number> {
+    const data = await this.load(packageKey);
+    if (!data) return 0;
+    return Math.max(0, Math.round(data.monthly));
   }
 
   /**

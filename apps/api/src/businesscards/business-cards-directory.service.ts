@@ -9,7 +9,7 @@ import {
 } from '../common/directory-sort';
 import { sortCities } from '../common/cities';
 import { FacetsCacheService } from '../common/facets-cache.service';
-import { applyPlanMask } from '../common/plans';
+import { applyPlanMask, resolveEffectivePlan } from '../common/plans';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { PublicBusinessCardQueryDto } from './dto/public-business-card-query.dto';
@@ -193,7 +193,30 @@ export class BusinessCardsDirectoryService {
           verifiedAt: true,
           identityVerifiedAt: true,
           businessLicenseVerifiedAt: true,
-          plan: { select: { showSocialLinks: true, hiddenFields: true } },
+          plan: {
+            select: {
+              name: true,
+              maxBiolinks: true,
+              maxBusinessCards: true,
+              showSocialLinks: true,
+              hiddenFields: true,
+            },
+          },
+          planExpiresAt: true,
+        },
+      },
+      workspace: {
+        select: {
+          planExpiresAt: true,
+          plan: {
+            select: {
+              name: true,
+              maxBiolinks: true,
+              maxBusinessCards: true,
+              showSocialLinks: true,
+              hiddenFields: true,
+            },
+          },
         },
       },
       _count: { select: { likes: true } },
@@ -205,14 +228,14 @@ export class BusinessCardsDirectoryService {
     // the paid-ad timestamp outside the city+business slice (so the «تبلیغات»
     // badge cannot advertise itself), and apply the owner's plan mask.
     const project = (row: DirectoryRow, keepAdBadge: boolean) => {
-      const { _count, user, ...item } = row;
+      const { _count, user, workspace, ...item } = row;
       const masked = applyPlanMask(
         {
           ...item,
           adDirectoryUntil: keepAdBadge ? item.adDirectoryUntil : null,
           likeCount: _count.likes,
         },
-        user?.plan,
+        resolveEffectivePlan(workspace, user),
       );
       return {
         ...masked,

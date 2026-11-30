@@ -25,6 +25,10 @@ import { paypingReturnBaseUrl } from '../common/app-url';
 import { isValidNationalCode } from '../common/national-code';
 import {
   addMonths,
+  addTerm,
+  DEFAULT_PLAN,
+  devMinuteTermLabel,
+  isDevMinuteTerm,
   isFreePlan,
   isPlanPeriodMonths,
   planPriceForMonths,
@@ -47,6 +51,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { WalletService } from '../wallet/wallet.service';
 import { ZohalService } from '../zohal/zohal.service';
+import { currentWorkspaceId } from '../business-modules/workspace-context';
 import { BusinessPackageService } from './business-package.service';
 import { buildSubscriptionInvoiceLines } from './subscription-invoice';
 
@@ -160,19 +165,38 @@ export class SubscriptionsPaymentService {
     return plan;
   }
 
-  /** «ارتقا فقط»: moving to a lower plan is refused on the paid path too. */
-  private async assertNotDowngrade(userId: string, planId: string) {
-    const [user, target] = await Promise.all([
-      this.prisma.user.findUnique({
+  /**
+   * «ارتقا فقط»: moving to a lower plan is refused on the paid path too. When
+   * a workspace is given, the comparison is against that business's own plan.
+   */
+  private async assertNotDowngrade(
+    userId: string,
+    planId: string,
+    workspaceId?: string | null,
+  ) {
+    const target = await this.prisma.subscriptionPlan.findUnique({
+      where: { id: planId },
+      select: { sortOrder: true },
+    });
+    let current: { name: string; sortOrder: number } | null = null;
+    if (workspaceId) {
+      const workspace = await this.prisma.businessWorkspace.findFirst({
+        where: { id: workspaceId, ownerId: userId },
+        select: {
+          plan: { select: { name: true, sortOrder: true } },
+          owner: {
+            select: { plan: { select: { name: true, sortOrder: true } } },
+          },
+        },
+      });
+      current = workspace?.plan ?? workspace?.owner?.plan ?? null;
+    } else {
+      const user = await this.prisma.user.findUnique({
         where: { id: userId },
         select: { plan: { select: { name: true, sortOrder: true } } },
-      }),
-      this.prisma.subscriptionPlan.findUnique({
-        where: { id: planId },
-        select: { sortOrder: true },
-      }),
-    ]);
-    const current = user?.plan;
+      });
+      current = user?.plan ?? null;
+    }
     if (!current || !target) return;
     if (target.sortOrder < current.sortOrder) {
       throw new BadRequestException(
@@ -524,8 +548,12 @@ export class SubscriptionsPaymentService {
    * کسب‌وکار»: each named business gets the package of its own industry for the
    * days the subscription term covers — a mid-term add-on is prorated to the
    * remaining time — and the amounts are added to the subscription price. The
-   * packages expire together with the plan. The free plan can never buy the
-   * add-on, and a plan may only cover as many businesses as it allows.
+   * add-on term is independent from the subscription term (`managementMonths` /
+   * `managementMinutes`), and even a free-plan business may hold a package.
+   *
+   * `options.workspaceId` binds the subscription itself to one business: the
+   * plan is applied to (and expires for) that workspace, so every business owns
+   * its own subscription term.
    *
    * `options.identity` adds the identity inquiry bundle to the *same* payment,
    * so a new account pays once for plan + management + verification. The
@@ -537,7 +565,13 @@ export class SubscriptionsPaymentService {
     requestedMonths = 1,
     returnTo?: string,
     options: {
+      workspaceId?: string | null;
+      /** Dev-only minute term for the subscription (local expiry testing). */
+      termMinutes?: number | null;
       workspaceIds?: string[] | null;
+      /** Term of the «مدیریت کسب‌وکار» add-on (independent from the plan). */
+      managementMonths?: number | null;
+      managementMinutes?: number | null;
       identity?: CheckoutIdentityInput | null;
       managementPackageKey?: string | null;
       /** Onboarding cart step ids to charge in this checkout. */
@@ -551,6 +585,16 @@ export class SubscriptionsPaymentService {
     // Only the four billable terms are accepted; anything else falls back to
     // the monthly price so a bogus value can never under-charge a purchase.
     const months = isPlanPeriodMonths(requestedMonths) ? requestedMonths : 1;
+    // Dev-only short subscription term (ignored in production).
+    const termMinutes = isDevMinuteTerm(options.termMinutes)
+      ? Number(options.termMinutes)
+      : null;
+    const addonMonths = isPlanPeriodMonths(options.managementMonths ?? NaN)
+      ? Number(options.managementMonths)
+      : months;
+    const addonMinutes = isDevMinuteTerm(options.managementMinutes)
+      ? Number(options.managementMinutes)
+      : termMinutes;
     // Only same-site absolute paths are stored; anything else falls back to
     // the default subscriptions page.
     const safeReturnTo =
@@ -577,32 +621,53 @@ export class SubscriptionsPaymentService {
     if (!user) {
       throw new NotFoundException('کاربر یافت نشد');
     }
-    if (user.planId === plan.id && !user.planExpiresAt) {
+    // When a business is named, the subscription belongs to that workspace —
+    // its own plan/expiry is the base for the new term.
+    // The panel sends the selected business via `x-workspace-id`, so a
+    // subscription bought from the panel binds to the current business. A
+    // request without a workspace falls back to the legacy account-scoped plan.
+    const workspaceId =
+      options.workspaceId?.trim() || currentWorkspaceId() || null;
+    const subscriptionWorkspace = workspaceId
+      ? await this.prisma.businessWorkspace.findFirst({
+          where: { id: workspaceId, ownerId: userId },
+          select: { id: true, planId: true, planExpiresAt: true },
+        })
+      : null;
+    if (workspaceId && !subscriptionWorkspace) {
+      throw new NotFoundException('کسب‌وکار انتخاب‌شده پیدا نشد');
+    }
+    const scopePlanId = subscriptionWorkspace?.planId ?? user.planId;
+    const scopeExpiresAt = subscriptionWorkspace
+      ? subscriptionWorkspace.planExpiresAt
+      : user.planExpiresAt;
+    if (scopePlanId === plan.id && !scopeExpiresAt) {
       // Re-buying the same plan is allowed only to extend its term.
       throw new BadRequestException('شما در حال حاضر مشترک این بسته هستید');
     }
-    await this.assertNotDowngrade(userId, plan.id);
+    await this.assertNotDowngrade(userId, plan.id, workspaceId);
 
     // The term this payment adds starts at the current expiry when the same
     // plan is still running (so nothing is thrown away) and otherwise now.
     const now = new Date();
     const activeTerm =
-      user.planId === plan.id &&
-      user.planExpiresAt &&
-      user.planExpiresAt.getTime() > now.getTime()
-        ? user.planExpiresAt
+      scopePlanId === plan.id &&
+      scopeExpiresAt &&
+      scopeExpiresAt.getTime() > now.getTime()
+        ? scopeExpiresAt
         : now;
-    const expiresAt = addMonths(activeTerm, months);
+    const expiresAt = addTerm(activeTerm, months, termMinutes);
+    // The management package keeps its own term, independent from the plan.
+    const addonExpiresAt = addTerm(activeTerm, addonMonths, addonMinutes);
 
     // «+ بسته مدیریت کسب‌وکار»: every chosen business gets the package of its
-    // own industry, priced for the days this term covers (so a mid-term add-on
-    // is prorated to what is left) and expiring together with the subscription.
+    // own industry, priced for the days its own term covers (so a mid-term
+    // add-on is prorated to what is left).
     const addons = await this.resolveBusinessAddons(
       userId,
-      plan,
-      months,
+      addonMonths,
       activeTerm,
-      expiresAt,
+      addonExpiresAt,
       options.workspaceIds,
       { packageKey: options.managementPackageKey ?? undefined },
     );
@@ -633,6 +698,8 @@ export class SubscriptionsPaymentService {
     const onlineOnly = await this.settings.getPaymentsOnlineOnly();
     if (
       !onlineOnly &&
+      !subscriptionWorkspace &&
+      !termMinutes &&
       moduleItems.length === 0 &&
       (await this.settings.isFeatureEnabled('featureWallet'))
     ) {
@@ -662,8 +729,10 @@ export class SubscriptionsPaymentService {
       data: {
         userId,
         planId,
+        workspaceId: subscriptionWorkspace?.id ?? null,
         amount,
         months,
+        termMinutes,
         clientRefId,
         returnTo: safeReturnTo,
         payerName: user.fullName ?? undefined,
@@ -771,6 +840,7 @@ export class SubscriptionsPaymentService {
     userId: string,
     workspaceIds?: string[] | null,
     returnTo?: string,
+    opts: { months?: number | null; minutes?: number | null } = {},
   ) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -785,31 +855,49 @@ export class SubscriptionsPaymentService {
     });
     if (!user) throw new NotFoundException('کاربر یافت نشد');
     const now = new Date();
-    if (
-      !user.planId ||
-      !user.planExpiresAt ||
-      user.planExpiresAt.getTime() <= now.getTime()
-    ) {
+    // An explicit term buys a fresh, independent management term; otherwise the
+    // add-on is prorated to whatever is left of the running subscription. The
+    // management package may be bought even on a free subscription.
+    const explicitMonths = isPlanPeriodMonths(opts.months ?? NaN)
+      ? Number(opts.months)
+      : null;
+    const explicitMinutes = isDevMinuteTerm(opts.minutes)
+      ? Number(opts.minutes)
+      : null;
+    const explicitTerm = Boolean(explicitMonths || explicitMinutes);
+    const activeEnd =
+      user.planExpiresAt && user.planExpiresAt.getTime() > now.getTime()
+        ? user.planExpiresAt
+        : null;
+    if (!explicitTerm && !activeEnd) {
       throw new BadRequestException(
-        'برای خرید افزودنی «بسته مدیریت کسب‌وکار» ابتدا یک اشتراک فعال اکو یا پلاس داشته باشید.',
+        'برای خرید افزودنی «بسته مدیریت کسب‌وکار» یک دوره انتخاب کنید یا ابتدا یک اشتراک فعال داشته باشید.',
       );
     }
-    const plan = await this.requirePlan(user.planId);
-    if (isFreePlan(plan)) {
-      throw new BadRequestException(
-        'اشتراک رایگان امکان خرید «بسته مدیریت کسب‌وکار» را ندارد؛ ابتدا به اکو یا پلاس ارتقا دهید.',
-      );
+    const plan =
+      (user.planId
+        ? await this.prisma.subscriptionPlan.findUnique({
+            where: { id: user.planId },
+          })
+        : null) ??
+      (await this.prisma.subscriptionPlan.findFirst({
+        where: { name: DEFAULT_PLAN.name },
+      }));
+    if (!plan) {
+      throw new BadRequestException('اشتراک پایه یافت نشد');
     }
-    // The add-on only runs until the current term ends, so it is priced by the
-    // day (monthly rate × days left) rather than as a whole new term.
+    const termEnd = explicitTerm
+      ? addTerm(now, explicitMonths ?? 1, explicitMinutes)
+      : (activeEnd as Date);
+    // The add-on runs until its own term ends; when prorated it is priced by the
+    // day (monthly rate × days left).
     const addons = await this.resolveBusinessAddons(
       userId,
-      plan,
-      1,
+      explicitTerm ? (explicitMonths ?? 1) : 1,
       now,
-      user.planExpiresAt,
+      termEnd,
       workspaceIds,
-      { prorate: true },
+      { prorate: !explicitTerm },
     );
     if (addons.length === 0) {
       throw new BadRequestException(
@@ -922,7 +1010,7 @@ export class SubscriptionsPaymentService {
       withBusinessPackage: true,
       businessAmount,
       businessPackages: addons,
-      expiresAt: user.planExpiresAt.toISOString(),
+      expiresAt: termEnd.toISOString(),
       addonOnly: true,
     };
   }
@@ -940,7 +1028,6 @@ export class SubscriptionsPaymentService {
    */
   private async resolveBusinessAddons(
     userId: string,
-    plan: SubscriptionPlan,
     months: number,
     coverageStart: Date,
     expiresAt: Date,
@@ -955,11 +1042,6 @@ export class SubscriptionsPaymentService {
       ),
     );
     if (unique.length === 0) return [];
-    if (isFreePlan(plan)) {
-      throw new BadRequestException(
-        'اشتراک رایگان امکان خرید «بسته مدیریت کسب‌وکار» را ندارد؛ ابتدا به اکو یا پلاس ارتقا دهید.',
-      );
-    }
     // The onboarding cart lets the buyer pick any *available* package, not
     // only the one mapped from their business category. Validate the choice
     // here so an unknown/disabled key can never be charged.
@@ -971,12 +1053,6 @@ export class SubscriptionsPaymentService {
           'بسته‌ی مدیریت کسب‌وکار انتخاب‌شده در دسترس نیست.',
         );
       }
-    }
-    const maxBusinesses = Math.max(1, Number(plan.maxBusinesses ?? 1));
-    if (unique.length > maxBusinesses) {
-      throw new BadRequestException(
-        `اشتراک «${plan.name}» فقط برای ${maxBusinesses} کسب‌وکار امکان خرید «بسته مدیریت کسب‌وکار» را دارد.`,
-      );
     }
     // A package already paid up to the end of the running term must only be
     // charged for the days *after* that expiry, otherwise a renewal pays for
@@ -1317,7 +1393,9 @@ export class SubscriptionsPaymentService {
     const maxBusinesses = Math.max(1, Number(plan.maxBusinesses ?? 1));
     const base = {
       plan: { id: plan.id, name: plan.name },
-      allowed: !isFreePlan(plan) && (!addonOnly || hasActiveSamePlan),
+      // The management package may be bought on any subscription (even free);
+      // only the mid-term variant needs a running subscription term.
+      allowed: !addonOnly || hasActiveSamePlan,
       addonOnly,
       maxBusinesses,
       months,
@@ -1346,13 +1424,6 @@ export class SubscriptionsPaymentService {
         }),
       );
     };
-    if (isFreePlan(plan)) {
-      return {
-        ...base,
-        workspaces: [] as BusinessAddonQuoteItem[],
-        packages: await quotePackages(days, false),
-      };
-    }
     const workspaces = await this.prisma.businessWorkspace.findMany({
       where: { ownerId: userId },
       select: { id: true, name: true, industryKey: true },
@@ -1562,11 +1633,14 @@ export class SubscriptionsPaymentService {
   ): Promise<void> {
     for (const addon of addons) {
       if (!addon?.workspaceId || !addon?.packageKey) continue;
+      // Each package can carry its own term end (independent from the
+      // subscription); fall back to the shared term end when it has none.
+      const addonUntil = addon.paidUntil ? new Date(addon.paidUntil) : paidUntil;
       try {
         await this.packages.activate(
           addon.workspaceId,
           addon.packageKey,
-          paidUntil,
+          Number.isNaN(addonUntil.getTime()) ? paidUntil : addonUntil,
         );
       } catch (error) {
         this.logger.warn(
@@ -1875,8 +1949,74 @@ export class SubscriptionsPaymentService {
       return this.activateAddonOnlyPayment(payment, refId, paidAt, now);
     }
     const months = payment.months || 1;
-    const term = this.planTermLabel(months);
+    const term = payment.termMinutes
+      ? devMinuteTermLabel(payment.termMinutes)
+      : this.planTermLabel(months);
     const result = await this.prisma.$transaction(async (tx) => {
+      // Per-business subscription: the plan is applied to (and expires for)
+      // the named workspace only, completely independent from the owner's
+      // account plan and from every other business.
+      if (payment.workspaceId) {
+        const workspace = await tx.businessWorkspace.findFirst({
+          where: { id: payment.workspaceId, ownerId: payment.userId },
+          select: { id: true, planId: true, planExpiresAt: true },
+        });
+        const base =
+          workspace &&
+          workspace.planId === payment.planId &&
+          workspace.planExpiresAt &&
+          workspace.planExpiresAt.getTime() > now.getTime()
+            ? workspace.planExpiresAt
+            : now;
+        const expiresAt = addTerm(base, months, payment.termMinutes ?? null);
+        if (workspace) {
+          await tx.businessWorkspace.update({
+            where: { id: workspace.id },
+            data: {
+              planId: payment.planId,
+              planStartedAt: base,
+              planExpiresAt: expiresAt,
+              planTermMonths: months,
+              planTermMinutes: payment.termMinutes ?? null,
+            },
+          });
+        }
+        const created = await tx.userSubscription.create({
+          data: {
+            userId: payment.userId,
+            planId: payment.planId,
+            status: SubscriptionStatus.ACTIVE,
+            months,
+            startsAt: base,
+            expiresAt,
+            decidedAt: now,
+            adminNote: 'پرداخت آنلاین پی‌پینگ — اشتراک کسب‌وکار',
+          },
+        });
+        await tx.subscriptionPayment.update({
+          where: { id: payment.id },
+          data: {
+            status: PaymentStatus.PAID,
+            refId,
+            paidAt: Number.isNaN(paidAt.getTime()) ? now : paidAt,
+            verifiedAt: now,
+            subscriptionId: created.id,
+            failureReason: null,
+          },
+        });
+        await tx.subscriptionPayment.updateMany({
+          where: {
+            userId: payment.userId,
+            status: PaymentStatus.PENDING,
+            id: { not: payment.id },
+          },
+          data: {
+            status: PaymentStatus.CANCELED,
+            failureReason: 'پرداخت دیگری تأیید شد',
+          },
+        });
+        return created;
+      }
       const account = await tx.user.findUnique({
         where: { id: payment.userId },
         select: {
