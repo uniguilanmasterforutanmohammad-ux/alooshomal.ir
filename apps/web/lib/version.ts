@@ -9,4 +9,4 @@
  *
  * The value is surfaced in the app footer (user panel + public pages).
  */
-export const APP_VERSION = 'v5.3.0';
+export const APP_VERSION = 'v5.4.0';

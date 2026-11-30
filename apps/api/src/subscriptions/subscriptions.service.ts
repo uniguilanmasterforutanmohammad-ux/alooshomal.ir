@@ -778,6 +778,21 @@ export class SubscriptionsService implements OnModuleInit {
           (item) => item.workspaceId === activeWorkspace.id,
         )
       : businessPackages;
+    // Payment history is business-scoped too: a payment belongs to the active
+    // business when it was bought for that workspace, or when its add-on list
+    // contains that workspace (mid-term management purchases have no
+    // `workspaceId` but carry the businesses in `businessPackages`).
+    const scopedPayments = activeWorkspace
+      ? payments.filter((payment) => {
+          if (payment.workspaceId === activeWorkspace.id) return true;
+          const addons = Array.isArray(payment.businessPackages)
+            ? (payment.businessPackages as Array<Record<string, unknown>>)
+            : [];
+          return addons.some(
+            (entry) => entry?.workspaceId === activeWorkspace.id,
+          );
+        })
+      : payments;
     return {
       plan: activePlan ?? null,
       planStartedAt: activeWorkspace?.planStartedAt ?? planStartedAt,
@@ -785,7 +800,7 @@ export class SubscriptionsService implements OnModuleInit {
         ? activeWorkspace.planExpiresAt
         : (account?.planExpiresAt ?? null),
       requests,
-      payments,
+      payments: scopedPayments,
       businessPackages: scopedBusinessPackages,
       workspaces: workspaceSubscriptions,
     };
