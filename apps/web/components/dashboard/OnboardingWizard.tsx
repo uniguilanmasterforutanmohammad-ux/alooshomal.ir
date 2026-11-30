@@ -1079,6 +1079,9 @@ export function OnboardingWizard() {
         {
           months: planMonths,
           returnTo: '/dashboard/onboarding',
+          // The subscription belongs to the business being created, so the new
+          // per-business model scopes the plan (and its expiry) to it.
+          ...(business ? { workspaceId: business.id } : {}),
           workspaceIds,
           ...(moduleStepIds.length > 0 ? { moduleStepIds } : {}),
           ...(includeManagement && selectedManagementPackage

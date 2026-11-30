@@ -1579,7 +1579,7 @@ export class BusinessModulesService implements OnModuleInit {
           status: 'PAID',
           moduleKey: { startsWith: 'package:' },
         },
-        select: { moduleKey: true, months: true },
+        select: { moduleKey: true, months: true, expiresAt: true },
         orderBy: { createdAt: 'asc' },
       });
 
@@ -1661,13 +1661,25 @@ export class BusinessModulesService implements OnModuleInit {
         (max, row) => Math.max(max, row.months || 0),
         0,
       );
-      const alreadyExtended = ownPurchases.length > 1;
+      // The one-time «تمدید با حفظ مانده» is scoped to the *current* paid term:
+      // it is only blocked once an upgrade has already been made while the term
+      // is still running. After the term expires there is no remaining period to
+      // carry over, so the workspace starts a fresh purchase again (the new
+      // per-business model allows renewal after expiry).
+      const paidUntilDate = paidUntil ? new Date(paidUntil) : null;
+      const termActive = Boolean(
+        paidUntilDate && paidUntilDate.getTime() > now,
+      );
+      const alreadyExtended =
+        ownPurchases.filter(
+          (row) =>
+            row.expiresAt && row.expiresAt.getTime() > now,
+        ).length > 1;
       const extensionTerms = alreadyExtended
         ? []
         : this.managementTerms(totalPrice, industry.discounts).filter(
             (option) => option.months > currentMonths,
           );
-      const paidUntilDate = paidUntil ? new Date(paidUntil) : null;
       const remainingDays =
         paidUntilDate && paidUntilDate.getTime() > now
           ? Math.ceil((paidUntilDate.getTime() - now) / 86_400_000)
@@ -1690,6 +1702,7 @@ export class BusinessModulesService implements OnModuleInit {
           allowed:
             paid.locked &&
             industry.key === workspace.industryKey &&
+            termActive &&
             !alreadyExtended &&
             totalPrice > 0 &&
             extensionTerms.length > 0,
@@ -1853,10 +1866,17 @@ export class BusinessModulesService implements OnModuleInit {
       ? Number(requestedMinutes)
       : null;
     // A workspace that already bought its package may renew the *same* package
-    // once with a longer term; the unused days of the current term are carried
-    // over, so a paid-for period is never thrown away.
+    // once with a longer term while the current term is still running; the
+    // unused days are carried over so a paid-for period is never thrown away.
+    // Once the term has expired there is nothing to carry over, so it becomes a
+    // fresh purchase with any term (the new per-business model allows renewal
+    // after expiry).
     const paid = await this.paidState(workspace.id);
-    const isExtension = paid.locked && workspace.industryKey === packageKey;
+    const termActive = Boolean(
+      paid.paidUntil && paid.paidUntil.getTime() > Date.now(),
+    );
+    const isExtension =
+      paid.locked && termActive && workspace.industryKey === packageKey;
     let basePrice: number;
     let targetPaidUntil: Date | null = null;
     if (isExtension) {

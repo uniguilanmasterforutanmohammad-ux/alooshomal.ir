@@ -120,6 +120,10 @@ export interface ManagementExtension {
 
 export interface ManagementTerm {
   months: 1 | 3 | 6 | 12;
+  /** Dev-only minute term (local expiry testing); null for month terms. */
+  minutes?: number | null;
+  /** Persian label of the term, e.g. «ماهانه» / «۲ دقیقه». */
+  label?: string;
   price: number;
   discount: number;
 }

@@ -221,16 +221,30 @@ async function parse<T>(response: Response): Promise<T> {
 }
 
 export const api = {
-  get: <T>(path: string) => request<T>(path),
-  post: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
+  get: <T>(path: string, headers?: HeadersInit) =>
+    request<T>(path, headers ? { headers } : {}),
+  post: <T>(path: string, body?: unknown, headers?: HeadersInit) =>
+    request<T>(path, {
+      method: 'POST',
+      body: JSON.stringify(body ?? {}),
+      ...(headers ? { headers } : {}),
+    }),
   /** POST to a same-origin Next.js route with the same auth/refresh handling. */
   postSameOrigin,
-  put: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'PUT', body: JSON.stringify(body ?? {}) }),
-  patch: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) }),
-  delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  put: <T>(path: string, body?: unknown, headers?: HeadersInit) =>
+    request<T>(path, {
+      method: 'PUT',
+      body: JSON.stringify(body ?? {}),
+      ...(headers ? { headers } : {}),
+    }),
+  patch: <T>(path: string, body?: unknown, headers?: HeadersInit) =>
+    request<T>(path, {
+      method: 'PATCH',
+      body: JSON.stringify(body ?? {}),
+      ...(headers ? { headers } : {}),
+    }),
+  delete: <T>(path: string, headers?: HeadersInit) =>
+    request<T>(path, { method: 'DELETE', ...(headers ? { headers } : {}) }),
   /** multipart/form-data POST (file uploads). */
   upload: <T>(path: string, body: FormData) =>
     request<T>(path, { method: 'POST', body }),

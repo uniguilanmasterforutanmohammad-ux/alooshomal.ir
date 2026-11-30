@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   BadgeCheck,
+  Building2,
   Check,
   Crown,
   CalendarDays,
@@ -15,12 +16,15 @@ import {
 
 import {
   api,
+  WORKSPACE_STORAGE_KEY,
   type FinanceInvoice,
+  type ManagementPackage,
   type MySubscriptions,
   type SubscriptionAddonQuote,
   type SubscriptionCheckout,
   type SubscriptionPayment,
   type SubscriptionPlan,
+  type WorkspaceSubscription,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { printInvoiceDocument } from '@/lib/invoice-print';
@@ -50,7 +54,7 @@ const PAYMENT_LABELS: Record<string, string> = {
   CANCELED: 'لغو شده',
 };
 
-type PageTab = 'current' | 'plans' | 'history';
+type PageTab = 'current' | 'businesses' | 'plans' | 'history';
 
 interface SuggestedManagement {
   key: string;
@@ -73,6 +77,7 @@ interface SuggestedManagement {
 
 const PAGE_TABS: Array<{ key: PageTab; label: string }> = [
   { key: 'current', label: 'اشتراک فعلی' },
+  { key: 'businesses', label: 'کسب‌وکارها' },
   { key: 'plans', label: 'تمدید و ارتقا' },
   { key: 'history', label: 'تاریخچه پرداخت‌ها' },
 ];
@@ -129,6 +134,19 @@ export default function SubscriptionsPage() {
   const [managementTerm, setManagementTerm] = useState<Record<string, number>>(
     {},
   );
+  // «اشتراک هر کسب‌وکار»: the panel now scopes subscription and management to
+  // each business, so this tab lists them all and lets the owner buy for any of
+  // them without switching the global workspace first.
+  const [managementCatalog, setManagementCatalog] = useState<
+    Record<string, ManagementPackage>
+  >({});
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(
+    null,
+  );
+  const [bizPlan, setBizPlan] = useState<Record<string, string>>({});
+  const [bizTerm, setBizTerm] = useState<Record<string, number>>({});
+  const [bizMgmtTerm, setBizMgmtTerm] = useState<Record<string, number>>({});
+  const [bizBusy, setBizBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -138,6 +156,36 @@ export default function SubscriptionsPage() {
       ]);
       setPlans(planList);
       setMine(subscriptions);
+      // Per-business pictures: the management catalogue is workspace-scoped, so
+      // it is fetched once per business (with the `x-workspace-id` header) to
+      // learn each one's purchasable terms (month + dev minute). Best-effort so
+      // a disabled module never blocks the page.
+      try {
+        const list = subscriptions.workspaces ?? [];
+        const perWorkspace = await Promise.all(
+          list.map(async (workspace) => {
+            try {
+              return (
+                (await api.get<ManagementPackage[]>(
+                  '/business-modules/managements',
+                  { 'x-workspace-id': workspace.id },
+                )) ?? []
+              );
+            } catch {
+              return [];
+            }
+          }),
+        );
+        const merged: Record<string, ManagementPackage> = {};
+        for (const packages of perWorkspace) {
+          for (const item of packages) {
+            if (!merged[item.key]) merged[item.key] = item;
+          }
+        }
+        setManagementCatalog(merged);
+      } catch {
+        setManagementCatalog({});
+      }
       // Best-effort: the suggestion may be unavailable (feature disabled), so
       // a failure here must not block the page.
       try {
@@ -174,6 +222,11 @@ export default function SubscriptionsPage() {
     }
     void load();
   }, [hydrated, token, router, load]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setActiveWorkspaceId(window.localStorage.getItem(WORKSPACE_STORAGE_KEY));
+  }, []);
 
   // Refresh the «بسته مدیریت کسب‌وکار» quote for every paid plan whenever the
   // term changes, so the cart always shows the exact prorated amount and the
@@ -494,6 +547,96 @@ export default function SubscriptionsPage() {
     }
   }
 
+  // Subscription terms offered per business: the standard month terms plus the
+  // dev-only minute terms (empty in production) so local expiry can be tested.
+  const subTermOptions: Array<{ months: number; minutes: number | null }> = [
+    ...PLAN_PERIODS.map((months) => ({ months, minutes: null })),
+    ...devMinuteTerms.map((minutes) => ({ months: 1, minutes })),
+  ];
+
+  /** Switch the globally active workspace so the rest of the panel follows. */
+  function activateWorkspace(id: string) {
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem(WORKSPACE_STORAGE_KEY, id);
+    setActiveWorkspaceId(id);
+    window.dispatchEvent(new Event('alooshomal:workspace-changed'));
+  }
+
+  /** Buy/renew the subscription of one specific business. */
+  async function buyWorkspaceSubscription(
+    workspace: WorkspaceSubscription,
+    planId: string,
+    term: { months: number; minutes: number | null },
+  ) {
+    setBizBusy(`sub:${workspace.id}`);
+    setError(null);
+    setMessage(null);
+    try {
+      const checkout = await api.post<SubscriptionCheckout>(
+        `/subscriptions/${planId}/checkout`,
+        {
+          months: term.minutes ? 1 : term.months,
+          workspaceId: workspace.id,
+          ...(term.minutes ? { termMinutes: term.minutes } : {}),
+        },
+      );
+      if (checkout?.wallet) {
+        setMessage(
+          `اشتراک کسب‌وکار «${workspace.name}» فعال شد و هزینه به کیف پول شما اضافه شد.`,
+        );
+        await load();
+        return;
+      }
+      if (!checkout?.url) {
+        throw new Error('لینک پرداخت از درگاه دریافت نشد');
+      }
+      window.location.href = checkout.url;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'شروع پرداخت ناموفق بود');
+    } finally {
+      setBizBusy(null);
+    }
+  }
+
+  /** Buy/renew the «مدیریت کسب‌وکار» package of one specific business. */
+  async function buyWorkspaceManagement(
+    workspace: WorkspaceSubscription,
+    pkg: ManagementPackage,
+    term: { months: number; minutes?: number | null },
+  ) {
+    setBizBusy(`mgmt:${workspace.id}`);
+    setError(null);
+    setMessage(null);
+    try {
+      const result = await api.post<
+        { url?: string; free?: boolean; wallet?: boolean; extended?: boolean }
+      >(
+        `/business-modules/managements/${pkg.key}/purchase`,
+        {
+          months: term.minutes ? 1 : term.months,
+          ...(term.minutes ? { minutes: term.minutes } : {}),
+          returnTo: '/dashboard/subscriptions',
+        },
+        // Target this business even when another one is globally active.
+        { 'x-workspace-id': workspace.id },
+      );
+      if (result?.url) {
+        window.location.href = result.url;
+        return;
+      }
+      setMessage(
+        result?.extended
+          ? `بسته مدیریت کسب‌وکار «${workspace.name}» تمدید شد.`
+          : `بسته مدیریت کسب‌وکار «${workspace.name}» فعال شد.`,
+      );
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'خرید بسته ناموفق بود');
+    } finally {
+      setBizBusy(null);
+    }
+  }
+
   if (loading) {
     return <p className="text-muted">در حال بارگذاری...</p>;
   }
@@ -650,6 +793,232 @@ export default function SubscriptionsPage() {
           ))}
         </div>
       ) : null}
+        </div>
+      ) : null}
+
+      {tab === 'businesses' ? (
+        <div className="flex flex-col gap-4">
+          <p className="text-xs leading-6 text-muted">
+            هر کسب‌وکار اشتراک و «بسته مدیریت کسب‌وکار» مستقل خود را دارد؛ دوره‌ی
+            زمانی هر کدام جداگانه محاسبه و با انقضا به حالت رایگان برمی‌گردد. برای
+            هر کسب‌وکار می‌توانید جداگانه خرید یا تمدید کنید.
+          </p>
+          {(mine?.workspaces ?? []).length === 0 ? (
+            <p className="indeed-panel p-4 text-sm text-muted">
+              هنوز کسب‌وکاری نساخته‌اید. با «ایجاد کسب‌وکار» اولین کسب‌وکار خود
+              را بسازید.
+            </p>
+          ) : (
+            (mine?.workspaces ?? []).map((workspace) => {
+              const mgmtKey =
+                workspace.management?.packageKey ?? workspace.industryKey;
+              const pkg = managementCatalog[mgmtKey] ?? null;
+              const purchasedManagement = Boolean(
+                workspace.management && !workspace.management.free,
+              );
+              const mgmtTerms = purchasedManagement
+                ? (pkg?.extension?.terms ?? [])
+                : (pkg?.terms ?? []);
+              const canBuyManagement = Boolean(
+                pkg && pkg.totalPrice > 0 && mgmtTerms.length > 0,
+              );
+              const chosenPlanId =
+                bizPlan[workspace.id] ??
+                (workspace.planId &&
+                paidPlans.some((plan) => plan.id === workspace.planId)
+                  ? workspace.planId
+                  : (paidPlans[0]?.id ?? ''));
+              const subTermIdx = bizTerm[workspace.id] ?? 0;
+              const subTerm = subTermOptions[subTermIdx] ?? subTermOptions[0];
+              const mgmtTermIdx = bizMgmtTerm[workspace.id] ?? 0;
+              const mgmtTerm = mgmtTerms[mgmtTermIdx] ?? mgmtTerms[0];
+              const isActive = workspace.id === activeWorkspaceId;
+              return (
+                <section key={workspace.id} className="indeed-panel p-4">
+                  <header className="flex flex-wrap items-center gap-2">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-light text-brand">
+                      <Building2 className="size-4" aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-extrabold text-ink">
+                        {workspace.name}
+                      </p>
+                      <p className="text-[11px] text-muted">
+                        {workspace.industryKey}
+                      </p>
+                    </div>
+                    {isActive ? (
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                        کسب‌وکار فعال
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => activateWorkspace(workspace.id)}
+                        className="rounded-lg border border-[var(--vintage-border)] px-2.5 py-1 text-[11px] font-bold text-muted transition hover:border-brand hover:text-brand"
+                      >
+                        انتخاب به‌عنوان فعال
+                      </button>
+                    )}
+                  </header>
+
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-xl border border-[var(--vintage-border)] bg-[var(--vintage-surface)] p-3">
+                      <p className="text-[11px] text-muted">اشتراک این کسب‌وکار</p>
+                      <p className="mt-1 text-sm font-extrabold text-ink">
+                        {workspace.isFree ? 'رایگان' : workspace.planName}
+                      </p>
+                      {workspace.isFree ? (
+                        <p className="mt-1 text-[11px] text-muted">
+                          نمایش ناقص اطلاعات در بیولینک و کارت ویزیت
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-[11px] text-muted">
+                          دوره:{' '}
+                          {termLabel({
+                            months: workspace.planTermMonths,
+                            minutes: workspace.planTermMinutes,
+                          })}
+                          {workspace.planExpiresAt
+                            ? ` — اعتبار تا ${faDateTime(workspace.planExpiresAt)}`
+                            : ''}
+                        </p>
+                      )}
+                    </div>
+                    <div className="rounded-xl border border-[var(--vintage-border)] bg-[var(--vintage-surface)] p-3">
+                      <p className="text-[11px] text-muted">
+                        بسته مدیریت کسب‌وکار
+                      </p>
+                      <p className="mt-1 text-sm font-extrabold text-ink">
+                        {workspace.management?.label ?? pkg?.label ?? '—'}
+                      </p>
+                      {!workspace.management ? (
+                        <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
+                          بدون بسته مدیریت فعال — اطلاعات قبلی باقی مانده است
+                        </p>
+                      ) : workspace.management.free ||
+                        !workspace.management.paidUntil ? (
+                        <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-300">
+                          <Check className="size-3" aria-hidden />
+                          فعال — پیش‌فرض و رایگان
+                        </p>
+                      ) : (
+                        <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-300">
+                          <CalendarDays className="size-3" aria-hidden />
+                          فعال تا {faDateTime(workspace.management.paidUntil)}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {paidPlans.length > 0 && subTerm ? (
+                    <div className="mt-3 flex flex-wrap items-end gap-2">
+                      <label className="flex flex-col gap-1 text-[11px] font-bold text-muted">
+                        اشتراک
+                        <select
+                          value={chosenPlanId}
+                          onChange={(event) =>
+                            setBizPlan((prev) => ({
+                              ...prev,
+                              [workspace.id]: event.target.value,
+                            }))
+                          }
+                          className="rounded-lg border border-[var(--vintage-border)] bg-white px-2 py-1.5 text-xs font-bold text-ink dark:bg-[var(--vintage-surface)]"
+                        >
+                          {paidPlans.map((plan) => (
+                            <option key={plan.id} value={plan.id}>
+                              {plan.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="flex flex-col gap-1 text-[11px] font-bold text-muted">
+                        دوره
+                        <select
+                          value={subTermIdx}
+                          onChange={(event) =>
+                            setBizTerm((prev) => ({
+                              ...prev,
+                              [workspace.id]: Number(event.target.value),
+                            }))
+                          }
+                          className="rounded-lg border border-[var(--vintage-border)] bg-white px-2 py-1.5 text-xs font-bold text-ink dark:bg-[var(--vintage-surface)]"
+                        >
+                          {subTermOptions.map((option, index) => (
+                            <option key={index} value={index}>
+                              {termLabel(option)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        disabled={
+                          !chosenPlanId || bizBusy === `sub:${workspace.id}`
+                        }
+                        onClick={() =>
+                          void buyWorkspaceSubscription(
+                            workspace,
+                            chosenPlanId,
+                            subTerm,
+                          )
+                        }
+                        className="indeed-btn indeed-btn-primary py-2 text-xs disabled:opacity-60"
+                      >
+                        {bizBusy === `sub:${workspace.id}`
+                          ? 'در حال پردازش...'
+                          : workspace.isFree
+                            ? 'خرید اشتراک این کسب‌وکار'
+                            : 'تمدید / ارتقای اشتراک'}
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {canBuyManagement && pkg && mgmtTerm ? (
+                    <div className="mt-2 flex flex-wrap items-end gap-2">
+                      <label className="flex flex-col gap-1 text-[11px] font-bold text-muted">
+                        بسته مدیریت
+                        <select
+                          value={mgmtTermIdx}
+                          onChange={(event) =>
+                            setBizMgmtTerm((prev) => ({
+                              ...prev,
+                              [workspace.id]: Number(event.target.value),
+                            }))
+                          }
+                          className="rounded-lg border border-[var(--vintage-border)] bg-white px-2 py-1.5 text-xs font-bold text-ink dark:bg-[var(--vintage-surface)]"
+                        >
+                          {mgmtTerms.map((option, index) => (
+                            <option key={index} value={index}>
+                              {termLabel(option)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        disabled={bizBusy === `mgmt:${workspace.id}`}
+                        onClick={() =>
+                          void buyWorkspaceManagement(
+                            workspace,
+                            pkg,
+                            mgmtTerm,
+                          )
+                        }
+                        className="indeed-btn py-2 text-xs disabled:opacity-60"
+                      >
+                        {bizBusy === `mgmt:${workspace.id}`
+                          ? 'در حال پردازش...'
+                          : purchasedManagement
+                            ? 'تمدید بسته مدیریت'
+                            : 'خرید بسته مدیریت'}
+                      </button>
+                    </div>
+                  ) : null}
+                </section>
+              );
+            })
+          )}
         </div>
       ) : null}
 
