@@ -47,6 +47,7 @@ function BusinessPanelContent() {
   const [savingName, setSavingName] = useState(false);
   const [workspaces, setWorkspaces] = useState<BusinessWorkspaceSummary[]>([]);
   const [managements, setManagements] = useState<ManagementPackage[]>([]);
+  const [managementsLoaded, setManagementsLoaded] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [selectedTerm, setSelectedTerm] = useState<
     Record<string, 1 | 3 | 6 | 12>
@@ -73,7 +74,8 @@ function BusinessPanelContent() {
     void api
       .get<ManagementPackage[]>('/business-modules/managements')
       .then(setManagements)
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => setManagementsLoaded(true));
   }, [enabled, workspace?.id]);
 
   useEffect(() => {
@@ -353,9 +355,14 @@ function BusinessPanelContent() {
             {managements.length} مدیریت قابل انتخاب
           </span>
         </div>
-        {managements.length === 0 ? (
+        {!managementsLoaded ? (
           <div className="indeed-panel p-6 text-center text-sm text-muted">
             در حال بارگذاری مدیریت‌های کسب‌وکار…
+          </div>
+        ) : managements.length === 0 ? (
+          <div className="indeed-panel p-6 text-center text-sm text-muted">
+            بسته‌ی مدیریت کسب‌وکار قابل خریدی برای شما وجود ندارد؛ بسته‌ی پیش‌فرض
+            «کسب‌وکار عمومی» برای این کسب‌وکار فعال است.
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

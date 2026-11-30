@@ -1712,6 +1712,11 @@ export class BusinessModulesService implements OnModuleInit {
    * regardless of plan. The subscriptions page uses it to nudge a buyer who
    * has not purchased the matching package yet; a free plan still sees it but
    * `canPurchase` is false so the UI can ask them to upgrade first.
+   *
+   * The base package («کسب‌وکار عمومی») is free and always active for every
+   * workspace, so a user who never picked an industry is never nudged to buy or
+   * upgrade for it. `free` lets the UI show it as active rather than a catalogue
+   * entry with a purchase button.
    */
   async suggestedManagement(userId: string): Promise<{
     key: string;
@@ -1720,6 +1725,7 @@ export class BusinessModulesService implements OnModuleInit {
     totalPrice: number;
     terms: ManagementTerm[];
     purchased: boolean;
+    free: boolean;
     paidUntil: string | null;
     canPurchase: boolean;
   } | null> {
@@ -1739,6 +1745,10 @@ export class BusinessModulesService implements OnModuleInit {
     }
     const industry = this.management(key) ?? this.management('generalBusiness');
     if (!industry) return null;
+    // The base package is the free default for any workspace whose category has
+    // no (or not yet built) management package, so it is always considered
+    // active — even on the free subscription.
+    const isBasePackage = industry.isBase || industry.key === 'generalBusiness';
 
     const prices = await this.prisma.businessModulePrice.findMany();
     const priceByKey = new Map(prices.map((row) => [row.moduleKey, row]));
@@ -1751,7 +1761,9 @@ export class BusinessModulesService implements OnModuleInit {
     }, 0);
     const paid = await this.paidState(workspace.id);
     const paidUntilDate = paid.paidUntil;
-    const purchased = !!paidUntilDate && paidUntilDate.getTime() > Date.now();
+    const purchased =
+      isBasePackage ||
+      (!!paidUntilDate && paidUntilDate.getTime() > Date.now());
     const limits = await this.subscriptions.limitsForUser(userId);
     const termMonths = await this.subscriptions.subscriptionTermMonths(userId);
     return {
@@ -1764,8 +1776,10 @@ export class BusinessModulesService implements OnModuleInit {
         termMonths,
       ),
       purchased,
-      paidUntil: paidUntilDate ? paidUntilDate.toISOString() : null,
-      canPurchase: !isFreePlan(limits),
+      free: isBasePackage,
+      paidUntil:
+        !isBasePackage && paidUntilDate ? paidUntilDate.toISOString() : null,
+      canPurchase: !isBasePackage && !isFreePlan(limits),
     };
   }
 

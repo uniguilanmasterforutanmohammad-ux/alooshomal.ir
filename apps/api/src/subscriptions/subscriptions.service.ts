@@ -521,21 +521,42 @@ export class SubscriptionsService implements OnModuleInit {
       }),
     ]);
     // «بسته مدیریت کسب‌وکار» the user has actually bought: a workspace has at
-    // least one enabled, time-limited module that has not expired yet.
+    // least one enabled, time-limited module that has not expired yet. The base
+    // package («کسب‌وکار عمومی») is free and always active, so its workspace is
+    // listed as an active package even without a paid term.
     const now = new Date();
+    const baseKeys = new Set(
+      (
+        await this.prisma.businessManagement.findMany({
+          where: { isBase: true },
+          select: { key: true },
+        })
+      ).map((row) => row.key),
+    );
     const activePackages = workspaces
       .map((workspace) => {
         const paidUntil = workspace.modules[0]?.paidUntil ?? null;
-        if (!paidUntil || paidUntil.getTime() <= now.getTime()) return null;
+        const isBasePackage = baseKeys.has(workspace.industryKey);
+        if (
+          !isBasePackage &&
+          (!paidUntil || paidUntil.getTime() <= now.getTime())
+        ) {
+          return null;
+        }
         return {
           workspaceId: workspace.id,
           name: workspace.name,
           packageKey: workspace.industryKey,
-          paidUntil,
+          free: isBasePackage,
+          paidUntil:
+            paidUntil && paidUntil.getTime() > now.getTime() ? paidUntil : null,
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null)
-      .sort((a, b) => a.paidUntil.getTime() - b.paidUntil.getTime());
+      .sort(
+        (a, b) =>
+          (a.paidUntil?.getTime() ?? 0) - (b.paidUntil?.getTime() ?? 0),
+      );
     const packageKeys = [...new Set(activePackages.map((item) => item.packageKey))];
     const labels =
       packageKeys.length > 0

@@ -77,7 +77,10 @@ export interface ActiveBusinessPackage {
   name: string;
   packageKey: string;
   label: string;
-  paidUntil: string;
+  /** پایان اعتبار (null برای بسته‌ی پیش‌فرض/رایگان که انقضا ندارد). */
+  paidUntil: string | null;
+  /** بسته‌ی پایه‌ی «کسب‌وکار عمومی» که همیشه و به‌صورت رایگان فعال است. */
+  free?: boolean;
 }
 
 export type SubscriptionPaymentStatus =

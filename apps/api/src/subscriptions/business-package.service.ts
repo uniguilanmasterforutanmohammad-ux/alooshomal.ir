@@ -79,6 +79,22 @@ export class BusinessPackageService {
   }
 
   /**
+   * Keys of the free base packages («کسب‌وکار عمومی»). The base package is
+   * always active for every workspace, so it is never sold as an add-on — a
+   * user who never picked an industry must not be charged for (or nudged to
+   * buy) it.
+   */
+  async basePackageKeys(): Promise<string[]> {
+    const rows = await this.prisma.businessManagement.findMany({
+      where: { isBase: true },
+      select: { key: true },
+    });
+    const keys = rows.map((row) => row.key);
+    // Defensive fallback for an install whose seed predates `isBase`.
+    return keys.length > 0 ? keys : ['generalBusiness'];
+  }
+
+  /**
    * The four purchasable terms of a package. Mirrors the admin's per-package
    * discounts: price = Σ monthly billable module prices × months × (1 − discount).
    */

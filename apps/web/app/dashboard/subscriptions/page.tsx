@@ -57,6 +57,8 @@ interface SuggestedManagement {
   totalPrice: number;
   terms: Array<{ months: PlanPeriodMonths; price: number; discount: number }>;
   purchased: boolean;
+  /** بسته‌ی پایه‌ی «کسب‌وکار عمومی» که همیشه رایگان و فعال است. */
+  free?: boolean;
   paidUntil: string | null;
   canPurchase: boolean;
 }
@@ -563,10 +565,17 @@ export default function SubscriptionsPage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-base font-extrabold text-ink">{item.name}</p>
                   <p className="mt-0.5 text-sm text-muted">{item.label}</p>
-                  <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-xs font-bold text-green-700">
-                    <CalendarDays className="size-3.5" aria-hidden />
-                    فعال تا {faDateTime(item.paidUntil)}
-                  </p>
+                  {item.free || !item.paidUntil ? (
+                    <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-xs font-bold text-green-700">
+                      <Check className="size-3.5" aria-hidden />
+                      فعال — بسته‌ی پیش‌فرض و رایگان
+                    </p>
+                  ) : (
+                    <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-xs font-bold text-green-700">
+                      <CalendarDays className="size-3.5" aria-hidden />
+                      فعال تا {faDateTime(item.paidUntil)}
+                    </p>
+                  )}
                 </div>
               </div>
             ))}
@@ -924,12 +933,12 @@ export default function SubscriptionsPage() {
                 </p>
               ) : null}
 
-              {free ? (
+              {free && suggestedPackage ? (
                 <p className="mt-3 rounded-lg border border-dashed border-[var(--vintage-border)] p-3 text-xs text-muted">
                   برای خرید «بسته مدیریت کسب‌وکار» ابتدا به اکو یا پلاس ارتقا
                   دهید؛ اشتراک رایگان این افزودنی را نمی‌پذیرد.
                 </p>
-              ) : quote && quote.workspaces.length > 0 ? (
+              ) : !free && quote && quote.workspaces.length > 0 ? (
                 <div className="mt-3 rounded-lg border border-dashed border-[var(--vintage-border)] p-3">
                   <p className="text-xs font-bold text-ink">
                     افزودن «بسته مدیریت کسب‌وکار» (روزشمار، تا{' '}

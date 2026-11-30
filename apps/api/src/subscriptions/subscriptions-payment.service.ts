@@ -989,12 +989,17 @@ export class SubscriptionsPaymentService {
       }
     }
     const addons: BusinessAddon[] = [];
+    // The free base package is always active, so it is never charged: a
+    // workspace whose industry has no (or a not-yet-built) management package
+    // is simply skipped instead of buying the base one.
+    const baseKeys = new Set(await this.packages.basePackageKeys());
     for (const workspaceId of unique) {
       const workspace = await this.packages.requireOwnedWorkspace(
         userId,
         workspaceId,
       );
       const packageKey = chosenPackageKey ?? workspace.industryKey;
+      if (baseKeys.has(packageKey)) continue;
       const label = await this.packages.label(packageKey);
       const days = options.prorate
         ? this.addonCoverageDays(
@@ -1365,9 +1370,13 @@ export class SubscriptionsPaymentService {
       ? this.addonCoverageDays(expiresAt, now, paidUntil)
       : this.addonTermDays(expiresAt, activeTerm, paidUntil, months);
     const packages = await quotePackages(packageDays, true);
+    // The free base package is always active, so a business without an industry
+    // is never offered as a paid add-on.
+    const baseKeys = new Set(await this.packages.basePackageKeys());
     const items: BusinessAddonQuoteItem[] = [];
     for (const workspace of workspaces) {
       const packageKey = workspace.industryKey;
+      if (baseKeys.has(packageKey)) continue;
       // Mirror the checkout exactly: a business whose management is already
       // paid up to the new expiry only owes for the days beyond it.
       const coveredDays = addonOnly
