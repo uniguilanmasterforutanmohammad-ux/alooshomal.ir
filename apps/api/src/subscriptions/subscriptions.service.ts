@@ -771,6 +771,13 @@ export class SubscriptionsService implements OnModuleInit {
           now,
         )
       : (account?.plan ?? null);
+    // The panel is business-scoped: only the active business's management
+    // package is listed here (the «کسبوکارها» tab shows every business).
+    const scopedBusinessPackages = activeWorkspace
+      ? businessPackages.filter(
+          (item) => item.workspaceId === activeWorkspace.id,
+        )
+      : businessPackages;
     return {
       plan: activePlan ?? null,
       planStartedAt: activeWorkspace?.planStartedAt ?? planStartedAt,
@@ -779,7 +786,7 @@ export class SubscriptionsService implements OnModuleInit {
         : (account?.planExpiresAt ?? null),
       requests,
       payments,
-      businessPackages,
+      businessPackages: scopedBusinessPackages,
       workspaces: workspaceSubscriptions,
     };
   }

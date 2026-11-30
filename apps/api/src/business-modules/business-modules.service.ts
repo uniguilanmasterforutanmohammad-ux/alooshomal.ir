@@ -18,8 +18,10 @@ import { paypingReturnBaseUrl } from '../common/app-url';
 import {
   addMonths,
   addTerm,
+  DEFAULT_PLAN,
   DEV_MINUTE_TERMS,
   devMinuteTermLabel,
+  FREE_PLAN_MONTHS,
   isDevMinuteTerm,
 } from '../common/plans';
 import { clampLimit } from '../common/pagination-meta';
@@ -882,6 +884,15 @@ export class BusinessModulesService implements OnModuleInit {
     const fallback = await this.fallbackName(userId);
     const displayName = name?.trim() || fallback;
     const publicSlug = await this.uniquePublicSlug(displayName);
+    // Every business starts on the free subscription of its own (the new
+    // per-business model): without an explicit free row it would inherit the
+    // owner's account plan, which leaks one business's plan to another.
+    const freePlan = isPlaceholder
+      ? null
+      : await this.prisma.subscriptionPlan.findFirst({
+          where: { name: DEFAULT_PLAN.name },
+          select: { id: true },
+        });
     return this.prisma.$transaction(async (tx) => {
       const workspace = await tx.businessWorkspace.create({
         data: {
@@ -891,6 +902,14 @@ export class BusinessModulesService implements OnModuleInit {
           publicSlug,
           isDefault,
           isPlaceholder,
+          ...(freePlan
+            ? {
+                planId: freePlan.id,
+                planStartedAt: new Date(),
+                planExpiresAt: addMonths(new Date(), FREE_PLAN_MONTHS),
+                planTermMonths: FREE_PLAN_MONTHS,
+              }
+            : {}),
           ...(onboardingData ? { onboardingData } : {}),
         },
       });

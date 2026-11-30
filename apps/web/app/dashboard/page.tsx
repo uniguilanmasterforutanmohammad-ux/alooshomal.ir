@@ -17,7 +17,7 @@ import {
   Wallet,
 } from 'lucide-react';
 
-import { api, type MyWallet } from '@/lib/api';
+import { api, type MySubscriptions, type MyWallet } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useBusinessWorkspace } from '@/lib/business-modules';
 import { useCart } from '@/lib/cart';
@@ -34,6 +34,11 @@ interface TicketSummary {
 
 interface PaymentRow {
   status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELED';
+}
+
+function faDate(date: string | null | undefined): string {
+  if (!date) return '—';
+  return new Date(date).toLocaleDateString('fa-IR');
 }
 
 interface QuickLink {
@@ -159,6 +164,8 @@ export default function UserDashboardPage() {
     total: 0,
   });
   const [paidCount, setPaidCount] = useState<number | null>(null);
+  // Workspace-scoped subscription of the business selected in the header.
+  const [subscription, setSubscription] = useState<MySubscriptions | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -166,12 +173,16 @@ export default function UserDashboardPage() {
     const isVisible = isFeatureVisibleRef.current;
     const walletEnabled = isVisible('featureWallet');
     const paymentsEnabled = isVisible('featureMyPayments');
-    const [walletResult, ticketResult, paymentResult] =
+    const businessVisible = isVisible('featureBusinessWorkspace');
+    const [walletResult, ticketResult, paymentResult, subscriptionResult] =
       await Promise.allSettled([
         walletEnabled ? api.get<MyWallet>('/wallet/me') : Promise.resolve(null),
         api.get<TicketSummary>('/tickets/mine/summary'),
         paymentsEnabled
           ? api.get<PaymentRow[]>('/payments/mine')
+          : Promise.resolve(null),
+        businessVisible
+          ? api.get<MySubscriptions>('/subscriptions/me')
           : Promise.resolve(null),
       ]);
     setWallet(
@@ -186,6 +197,9 @@ export default function UserDashboardPage() {
       paymentResult.status === 'fulfilled' && paymentResult.value
         ? paymentResult.value.filter((row) => row.status === 'PAID').length
         : null,
+    );
+    setSubscription(
+      subscriptionResult.status === 'fulfilled' ? subscriptionResult.value : null,
     );
     setLoading(false);
   }, []);
@@ -202,6 +216,10 @@ export default function UserDashboardPage() {
   const businessVisible = isFeatureVisible('featureBusinessWorkspace');
   const onboardingVisible = isFeatureVisible('featureOnboarding');
   const hasBusiness = Boolean(workspace && !workspace.isPlaceholder);
+  // The subscription/management of the business selected in the switcher (the
+  // API scopes these to the active workspace).
+  const activeSubscription =
+    subscription?.workspaces?.find((item) => item.id === workspace?.id) ?? null;
   const quickLinks = QUICK_LINKS.filter(
     (item) => !item.feature || isFeatureVisible(item.feature),
   );
@@ -337,6 +355,39 @@ export default function UserDashboardPage() {
                     ماژول فعال
                   </p>
                 </div>
+                {activeSubscription ? (
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div className="rounded-lg border border-[var(--vintage-border)] bg-[var(--vintage-paper)] p-2.5">
+                      <p className="text-muted">اشتراک این کسب‌وکار</p>
+                      <p className="mt-0.5 text-xs font-extrabold text-ink">
+                        {activeSubscription.isFree
+                          ? 'رایگان'
+                          : activeSubscription.planName}
+                      </p>
+                      {!activeSubscription.isFree ? (
+                        <p className="mt-0.5 text-[10px] text-muted">
+                          {activeSubscription.planExpiresAt
+                            ? `تا ${faDate(activeSubscription.planExpiresAt)}`
+                            : 'دوره‌ی فعال'}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="rounded-lg border border-[var(--vintage-border)] bg-[var(--vintage-paper)] p-2.5">
+                      <p className="text-muted">بسته مدیریت</p>
+                      <p className="mt-0.5 truncate text-xs font-extrabold text-ink">
+                        {activeSubscription.management?.label ?? '—'}
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-muted">
+                        {!activeSubscription.management
+                          ? 'بدون بسته فعال'
+                          : activeSubscription.management.free ||
+                              !activeSubscription.management.paidUntil
+                            ? 'پیش‌فرض و رایگان'
+                            : `تا ${faDate(activeSubscription.management.paidUntil)}`}
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
                 <Link
                   href="/dashboard/business"
                   prefetch={false}
