@@ -397,6 +397,9 @@ export function OnboardingWizard() {
   const [selectedManagementKey, setSelectedManagementKey] = useState<
     string | null
   >(null);
+  // The management package has its own term, independent from the plan term.
+  const [managementMonths, setManagementMonths] =
+    useState<PlanPeriodMonths>(1);
   const [invoiceBusy, setInvoiceBusy] = useState(false);
   const [advanceAfterLoad, setAdvanceAfterLoad] = useState(false);
   const jumpedToPending = useRef(false);
@@ -512,7 +515,8 @@ export function OnboardingWizard() {
   }, [load]);
 
   // The management add-on price is prorated for the chosen term; refresh the
-  // quote for every plan whenever the term changes. The free plan is included
+  // quote for every plan whenever the management term changes. The management
+  // term is independent from the subscription term. The free plan is included
   // so the package list can still be shown (with every item disabled).
   useEffect(() => {
     if (plans.length === 0) {
@@ -525,7 +529,7 @@ export function OnboardingWizard() {
         plans.map(async (plan) => {
           try {
             const quote = await api.get<SubscriptionAddonQuote>(
-              `/subscriptions/plans/${plan.id}/addon-quote?months=${planMonths}`,
+              `/subscriptions/plans/${plan.id}/addon-quote?months=${managementMonths}`,
             );
             return [plan.id, quote] as const;
           } catch {
@@ -543,7 +547,7 @@ export function OnboardingWizard() {
     return () => {
       alive = false;
     };
-  }, [plans, planMonths]);
+  }, [plans, managementMonths]);
 
   // The combined checkout returns with `?payment=success&identity=pending`:
   // the plan/management are already active, and the identity inquiry runs now
@@ -1085,7 +1089,10 @@ export function OnboardingWizard() {
           workspaceIds,
           ...(moduleStepIds.length > 0 ? { moduleStepIds } : {}),
           ...(includeManagement && selectedManagementPackage
-            ? { managementPackageKey: selectedManagementPackage.key }
+            ? {
+                managementPackageKey: selectedManagementPackage.key,
+                managementMonths,
+              }
             : {}),
           ...(identity ? { identity } : {}),
         },
@@ -1237,7 +1244,7 @@ export function OnboardingWizard() {
             key: entry.key,
             label: entry.label,
             amount: 0,
-            months: planMonths,
+            months: managementMonths,
             available: true,
           }));
   const selectedManagementPackage =
@@ -1262,7 +1269,7 @@ export function OnboardingWizard() {
           key: catalogCategoryPackage.key,
           label: catalogCategoryPackage.label,
           amount: 0,
-          months: planMonths,
+          months: managementMonths,
           available: true,
         }
       : null);
@@ -2399,7 +2406,34 @@ export function OnboardingWizard() {
                 </p>
               ) : null}
               {hasCategoryPackage && categoryManagementPackage ? (
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-3">
+                  <div className="rounded-xl border border-[var(--vintage-border)] bg-[var(--vintage-paper)]/40 p-2">
+                    <span className="text-[11px] font-bold text-muted">
+                      دوره‌ی بسته مدیریت کسب‌وکار:
+                    </span>
+                    <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                      {PLAN_PERIODS.map((period) => {
+                        const active = managementMonths === period;
+                        return (
+                          <button
+                            key={period}
+                            type="button"
+                            onClick={() => setManagementMonths(period)}
+                            aria-pressed={active}
+                            className={cn(
+                              'rounded-lg border px-2 py-2 text-[11px] font-bold transition',
+                              active
+                                ? 'border-brand bg-brand text-white shadow-sm'
+                                : 'border-[var(--vintage-border)] bg-[var(--vintage-surface)] text-ink hover:border-brand/50',
+                            )}
+                          >
+                            {PLAN_PERIOD_LABELS[period]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
                   {(() => {
                     const pkg = categoryManagementPackage;
                     const description = catalogIndustries.find(
@@ -2464,7 +2498,7 @@ export function OnboardingWizard() {
                               : 'در حال محاسبه…'}
                             <span className="text-[10px] font-normal text-muted">
                               {' '}
-                              / {PLAN_PERIOD_LABELS[planMonths]}
+                              / {PLAN_PERIOD_LABELS[managementMonths]}
                             </span>
                           </span>
                         )}
@@ -2478,6 +2512,7 @@ export function OnboardingWizard() {
                       </label>
                     );
                   })()}
+                  </div>
                 </div>
               ) : showManagementRequest ? (
                 <div className="rounded-2xl border border-dashed border-brand/40 bg-[var(--vintage-surface)] p-4">
@@ -2637,7 +2672,7 @@ export function OnboardingWizard() {
                           aria-hidden
                         />
                       }
-                      label={`مدیریت ${selectedManagementPackage?.label}`}
+                      label={`مدیریت ${selectedManagementPackage?.label} — ${PLAN_PERIOD_LABELS[managementMonths]}`}
                       context={`برای کسب‌وکار «${invoiceBusinessName}»${
                         businessState?.industryLabel
                           ? ` — ${businessState.industryLabel}`
