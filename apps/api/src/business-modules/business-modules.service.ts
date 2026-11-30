@@ -237,6 +237,7 @@ export class BusinessModulesService implements OnModuleInit {
       await this.alignRegistryManagements();
       await this.backfillPublicSlugs();
       await this.backfillCardWorkspaceScopes();
+      await this.backfillPanelWorkspaceScopes();
       await this.reloadManagements();
       await this.backfillManagementModuleGrants();
     } catch {
@@ -426,6 +427,89 @@ export class BusinessModulesService implements OnModuleInit {
         data: { workspaceId },
       });
     }
+    await this.prisma.setting.create({
+      data: { key: marker, value: new Date().toISOString() },
+    });
+  }
+
+  /**
+   * One-time backfill for the workspace scoping added to the «کسب‌وکار من»
+   * records — the guest-checkout services (inquiries), boost/ad request
+   * payments, boost/ad requests and feed posts. Rows created before the column
+   * existed are attached to their owner's default workspace so switching
+   * businesses never hides (or leaks) their history.
+   */
+  private async backfillPanelWorkspaceScopes(): Promise<void> {
+    const marker = 'panelWorkspaceScopeV1';
+    const done = await this.prisma.setting.findUnique({ where: { key: marker } });
+    if (done) return;
+    const select = { id: true, userId: true } as const;
+    const [services, requests, posts, boosts, ads] = await Promise.all([
+      this.prisma.servicePayment.findMany({ where: { workspaceId: null }, select }),
+      this.prisma.requestPayment.findMany({ where: { workspaceId: null }, select }),
+      this.prisma.feedPost.findMany({ where: { workspaceId: null }, select }),
+      this.prisma.boostRequest.findMany({ where: { workspaceId: null }, select }),
+      this.prisma.adRequest.findMany({ where: { workspaceId: null }, select }),
+    ]);
+    const owners = new Set(
+      [...services, ...requests, ...posts, ...boosts, ...ads].map(
+        (row) => row.userId,
+      ),
+    );
+    const workspaceByOwner = new Map<string, string>();
+    for (const ownerId of owners) {
+      try {
+        workspaceByOwner.set(ownerId, (await this.ensureWorkspace(ownerId)).id);
+      } catch {
+        // A user whose workspace cannot be resolved keeps a null scope.
+      }
+    }
+    const persist = async (
+      rows: typeof services,
+      update: (ids: string[], workspaceId: string) => Promise<unknown>,
+    ) => {
+      const grouped = new Map<string, string[]>();
+      for (const row of rows) {
+        const list = grouped.get(row.userId) ?? [];
+        list.push(row.id);
+        grouped.set(row.userId, list);
+      }
+      for (const [ownerId, ids] of grouped) {
+        const workspaceId = workspaceByOwner.get(ownerId);
+        if (!workspaceId) continue;
+        await update(ids, workspaceId);
+      }
+    };
+    await persist(services, (ids, workspaceId) =>
+      this.prisma.servicePayment.updateMany({
+        where: { id: { in: ids } },
+        data: { workspaceId },
+      }),
+    );
+    await persist(requests, (ids, workspaceId) =>
+      this.prisma.requestPayment.updateMany({
+        where: { id: { in: ids } },
+        data: { workspaceId },
+      }),
+    );
+    await persist(posts, (ids, workspaceId) =>
+      this.prisma.feedPost.updateMany({
+        where: { id: { in: ids } },
+        data: { workspaceId },
+      }),
+    );
+    await persist(boosts, (ids, workspaceId) =>
+      this.prisma.boostRequest.updateMany({
+        where: { id: { in: ids } },
+        data: { workspaceId },
+      }),
+    );
+    await persist(ads, (ids, workspaceId) =>
+      this.prisma.adRequest.updateMany({
+        where: { id: { in: ids } },
+        data: { workspaceId },
+      }),
+    );
     await this.prisma.setting.create({
       data: { key: marker, value: new Date().toISOString() },
     });

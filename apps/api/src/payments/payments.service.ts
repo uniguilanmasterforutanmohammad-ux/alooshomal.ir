@@ -3,6 +3,7 @@ import { PaymentStatus } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { resolveWorkspaceId } from '../business-modules/workspace-resolver';
 import {
   getBusinessModule,
   INDUSTRY_PACKAGES,
@@ -65,26 +66,33 @@ export class PaymentsService {
 
   async mine(userId: string, take = 100): Promise<MyPayment[]> {
     await this.settings.assertFeatureEnabled('featureMyPayments');
+    // «پرداخت‌های من» lives under «کسب‌وکار من», so the feed is scoped to the
+    // selected business. Wallet settlements are account-level (they belong to
+    // «حساب من») and are therefore hidden once a business is in context.
+    const workspaceId = await resolveWorkspaceId(this.prisma, userId);
+    const scope = workspaceId ? { workspaceId } : {};
     const [subscriptions, services, wallets, requests, modulePurchases, invoices] =
       await Promise.all([
       this.prisma.subscriptionPayment.findMany({
-        where: { userId },
+        where: { userId, ...scope },
         orderBy: { createdAt: 'desc' },
         take,
         include: { plan: { select: { name: true } } },
       }),
       this.prisma.servicePayment.findMany({
-        where: { userId },
+        where: { userId, ...scope },
         orderBy: { createdAt: 'desc' },
         take,
       }),
-      this.prisma.walletPayment.findMany({
-        where: { userId },
-        orderBy: { createdAt: 'desc' },
-        take,
-      }),
+      workspaceId
+        ? Promise.resolve([])
+        : this.prisma.walletPayment.findMany({
+            where: { userId },
+            orderBy: { createdAt: 'desc' },
+            take,
+          }),
       this.prisma.requestPayment.findMany({
-        where: { userId },
+        where: { userId, ...scope },
         orderBy: { createdAt: 'desc' },
         take,
         include: {
@@ -93,7 +101,7 @@ export class PaymentsService {
         },
       }),
       this.prisma.businessModulePurchase.findMany({
-        where: { userId },
+        where: { userId, ...scope },
         orderBy: { createdAt: 'desc' },
         take,
       }),

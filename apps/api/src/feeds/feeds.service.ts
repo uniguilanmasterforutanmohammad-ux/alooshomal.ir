@@ -14,6 +14,7 @@ import {
 } from '@prisma/client';
 
 import { ActivityService } from '../activity/activity.service';
+import { resolveWorkspaceId } from '../business-modules/workspace-resolver';
 import { assertOwned } from '../common/ownership';
 import { FacetsCacheService } from '../common/facets-cache.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -60,6 +61,10 @@ export class FeedsService implements OnModuleInit {
 
   /** Starter packages from the spec: 5 posts / 10 posts, both monthly. */
   async myOverview(userId: string) {
+    // «پست‌های من» is a «کسب‌وکار من» tab: show only the selected business's
+    // posts and only its own cards/biolinks as taggable targets.
+    const workspaceId = await resolveWorkspaceId(this.prisma, userId);
+    const scope = workspaceId ? { workspaceId } : {};
     const [
       packages,
       subscriptions,
@@ -83,7 +88,7 @@ export class FeedsService implements OnModuleInit {
           },
         }),
         this.prisma.feedPost.findMany({
-          where: { userId },
+          where: { userId, ...scope },
           orderBy: { createdAt: 'desc' },
           include: { ...feedPostInclude, ...feedTagInclude },
         }),
@@ -93,13 +98,13 @@ export class FeedsService implements OnModuleInit {
         this.settings.getFeedTagPrice(),
         // The author's own items available to tag (id + label only).
         this.prisma.biolink.findMany({
-          where: { userId, isPublished: true, status: 'APPROVED' },
+          where: { userId, isPublished: true, status: 'APPROVED', ...scope },
           select: { id: true, fullName: true, company: true, slug: true },
           orderBy: { updatedAt: 'desc' },
           take: 50,
         }),
         this.prisma.businessCard.findMany({
-          where: { userId, isPublished: true, status: 'APPROVED' },
+          where: { userId, isPublished: true, status: 'APPROVED', ...scope },
           select: { id: true, fullName: true, company: true, slug: true },
           orderBy: { updatedAt: 'desc' },
           take: 50,
@@ -357,10 +362,12 @@ export class FeedsService implements OnModuleInit {
     // until an admin confirms the (currently simulated) payment.
     const tag = await this.resolveTagTarget(userId, dto);
     const tagPrice = tag ? await this.settings.getFeedTagPrice() : null;
+    const workspaceId = await resolveWorkspaceId(this.prisma, userId);
 
     const post = await this.prisma.feedPost.create({
       data: {
         userId,
+        workspaceId,
         body: dto.body?.trim() || null,
         images: dto.images,
         topicId: dto.topicId ?? null,

@@ -16,6 +16,7 @@ import {
 } from '@prisma/client';
 
 import { ActivityService } from '../activity/activity.service';
+import { resolveWorkspaceId } from '../business-modules/workspace-resolver';
 import { FacetsCacheService } from '../common/facets-cache.service';
 import { assertOwned } from '../common/ownership';
 import { clamp } from '../common/pagination-meta';
@@ -62,6 +63,10 @@ export class AdsService {
     const currentPage = Math.max(1, page);
     const skip = (currentPage - 1) * limit;
     const search = q?.trim();
+    // Scoped to the business selected in the header so the ads panel never
+    // mixes items (or ad requests) from another business.
+    const workspaceId = await resolveWorkspaceId(this.prisma, userId);
+    const scope = workspaceId ? { workspaceId } : {};
 
     const searchWhere = search
       ? {
@@ -85,7 +90,7 @@ export class AdsService {
       dailySlots,
     ] = await Promise.all([
       this.prisma.businessCard.findMany({
-        where: { userId, ...searchWhere },
+        where: { userId, ...scope, ...searchWhere },
         select: {
           id: true,
           slug: true,
@@ -99,9 +104,9 @@ export class AdsService {
         skip,
         take: limit,
       }),
-      this.prisma.businessCard.count({ where: { userId, ...searchWhere } }),
+      this.prisma.businessCard.count({ where: { userId, ...scope, ...searchWhere } }),
       this.prisma.biolink.findMany({
-        where: { userId, ...searchWhere },
+        where: { userId, ...scope, ...searchWhere },
         select: {
           id: true,
           slug: true,
@@ -115,10 +120,11 @@ export class AdsService {
         skip,
         take: limit,
       }),
-      this.prisma.biolink.count({ where: { userId, ...searchWhere } }),
+      this.prisma.biolink.count({ where: { userId, ...scope, ...searchWhere } }),
       this.prisma.feedPost.findMany({
         where: {
           userId,
+          ...scope,
           ...(search
             ? { body: { contains: search, mode: 'insensitive' as const } }
             : {}),
@@ -137,13 +143,14 @@ export class AdsService {
       this.prisma.feedPost.count({
         where: {
           userId,
+          ...scope,
           ...(search
             ? { body: { contains: search, mode: 'insensitive' as const } }
             : {}),
         },
       }),
       this.prisma.adRequest.findMany({
-        where: { userId },
+        where: { userId, ...scope },
         include: { payment: true },
         orderBy: { requestedAt: 'desc' },
         take: 50,
@@ -260,9 +267,11 @@ export class AdsService {
       return { ...existing, payment };
     }
 
+    const workspaceId = await resolveWorkspaceId(this.prisma, userId);
     const request = await this.prisma.adRequest.create({
       data: {
         userId,
+        workspaceId,
         kind: dto.kind,
         targetId: dto.targetId,
         placement,

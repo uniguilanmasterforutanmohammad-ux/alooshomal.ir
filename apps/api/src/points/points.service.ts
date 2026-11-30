@@ -14,6 +14,7 @@ import {
 } from '@prisma/client';
 
 import { ActivityService } from '../activity/activity.service';
+import { resolveWorkspaceId } from '../business-modules/workspace-resolver';
 import { scheduleAdWindow } from '../common/ad-scheduling';
 import { FacetsCacheService } from '../common/facets-cache.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -268,6 +269,8 @@ export class PointsService implements OnModuleInit {
       );
     }
 
+    const workspaceId = await resolveWorkspaceId(this.prisma, userId);
+
     await this.prisma.$transaction(async (tx) => {
       await tx.pointsLedger.create({
         data: {
@@ -300,6 +303,7 @@ export class PointsService implements OnModuleInit {
         await tx.adRequest.create({
           data: {
             userId,
+            workspaceId,
             kind: target.kind,
             targetId: target.id,
             status: BoostStatus.APPROVED,
@@ -320,6 +324,7 @@ export class PointsService implements OnModuleInit {
         await tx.adRequest.create({
           data: {
             userId,
+            workspaceId,
             kind: target.kind,
             targetId: target.id,
             placement: AdPlacement.DIRECTORY,

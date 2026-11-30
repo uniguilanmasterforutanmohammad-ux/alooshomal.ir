@@ -14,6 +14,7 @@ import {
 import { randomBytes } from 'crypto';
 
 import { paypingReturnBaseUrl } from '../common/app-url';
+import { resolveWorkspaceId } from '../business-modules/workspace-resolver';
 import { NotificationsService } from '../notifications/notifications.service';
 import { FinanceService } from '../finance/finance.service';
 import { FINANCE_SOURCE_TYPES } from '../finance/finance.constants';
@@ -104,8 +105,10 @@ export class RequestPaymentsService {
     }
 
     const clientRefId = randomBytes(16).toString('hex');
+    const workspaceId = await resolveWorkspaceId(this.prisma, params.userId);
     const base = {
       userId: params.userId,
+      workspaceId,
       target: params.target,
       amount: params.amount,
       status: PaymentStatus.PENDING,

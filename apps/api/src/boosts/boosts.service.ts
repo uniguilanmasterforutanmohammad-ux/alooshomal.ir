@@ -15,6 +15,7 @@ import {
 
 import { NotificationsService } from '../notifications/notifications.service';
 import { ActivityService } from '../activity/activity.service';
+import { resolveWorkspaceId } from '../business-modules/workspace-resolver';
 import { assertOwned } from '../common/ownership';
 import { FacetsCacheService } from '../common/facets-cache.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -101,6 +102,11 @@ export class BoostsService {
     const limit = limitOverride ?? (await this.settings.getMyListPageSize());
     const currentPage = Math.max(1, page);
     const skip = (currentPage - 1) * limit;
+    // «افزایش بازدید و تبلیغات» is a «کسب‌وکار من» tab: every list (items,
+    // feed posts and the boost/ad request history) is scoped to the business
+    // selected in the header.
+    const workspaceId = await resolveWorkspaceId(this.prisma, userId);
+    const scope = workspaceId ? { workspaceId } : {};
 
     const search = q?.trim();
     const searchWhere = search
@@ -112,7 +118,7 @@ export class BoostsService {
           ],
         }
       : {};
-    const where = { userId, ...searchWhere };
+    const where = { userId, ...scope, ...searchWhere };
 
     const feedSearchWhere = search ? { body: { contains: search, mode: 'insensitive' as const } } : {};
     // When the admin turns the feed feature off, the user's feed posts must not
@@ -158,7 +164,7 @@ export class BoostsService {
 
     const feeds = feedsEnabled
       ? await this.prisma.feedPost.findMany({
-        where: { userId, ...feedSearchWhere },
+        where: { userId, ...scope, ...feedSearchWhere },
         select: {
           id: true,
           body: true,
@@ -175,7 +181,9 @@ export class BoostsService {
       })
       : [];
     const feedTotal = feedsEnabled
-      ? await this.prisma.feedPost.count({ where: { userId, ...feedSearchWhere } })
+      ? await this.prisma.feedPost.count({
+          where: { userId, ...scope, ...feedSearchWhere },
+        })
       : 0;
 
     // The request history must cover *every* item the user owns, not just the
@@ -184,13 +192,13 @@ export class BoostsService {
     // items the past boosts/ads looked as if they had been deleted. Fetch the
     // user's requests directly instead.
     const requests = await this.prisma.boostRequest.findMany({
-      where: { userId },
+      where: { userId, ...scope },
       include: { payment: true },
       orderBy: { requestedAt: 'desc' },
       take: 300,
     });
     const adRequests = await this.prisma.adRequest.findMany({
-      where: { userId },
+      where: { userId, ...scope },
       include: { payment: true },
       orderBy: { requestedAt: 'desc' },
       take: 300,
@@ -351,9 +359,11 @@ export class BoostsService {
       return { ...pending, payment };
     }
 
+    const workspaceId = await resolveWorkspaceId(this.prisma, userId);
     const request = await this.prisma.boostRequest.create({
       data: {
         userId,
+        workspaceId,
         kind: dto.kind,
         targetId: dto.targetId,
         feature: dto.feature ?? 'POLE',

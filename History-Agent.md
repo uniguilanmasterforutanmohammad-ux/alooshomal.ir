@@ -20,7 +20,50 @@
 > می‌کند و منبع یکتای آن `apps/web/lib/version.ts` است (نمایش در فوتر پنل کاربری و
 > صفحات عمومی). ایجنت پس از اتمام و تست هر تغییر، به‌طور خودکار و بر اساس حجم درخواست
 > نسخه را بالا می‌برد: تغییرات بزرگ/شکستن‌ساز → `MAJOR`، قابلیت جدید → `MINOR`،
-> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.1.1**.
+> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.2.0**.
+
+## ۱۴۰۵/۰۹/۰۹ — محدودسازی کامل تب‌های «کسب‌وکار من» به کسب‌وکار انتخاب‌شده — نسخه `v5.2.0`
+
+**هدف:** همه‌ی تب‌ها/سکشن‌های گروه «کسب‌وکار من» (پرداخت‌ها و فاکتورها، استعلام و
+خدمات، پست‌های من، افزایش بازدید و تبلیغات و ...) فقط و فقط رکوردهای کسب‌وکار
+انتخاب‌شده در سوییچر بالای پنل را نشان دهند؛ نه داده‌های کسب‌وکارهای دیگر و نه
+داده‌های سطح حساب کاربر.
+
+**تغییرات:**
+- `apps/api/prisma/schema.prisma`: فیلد `workspaceId String?` + ریلیشن به
+  `BusinessWorkspace` + ایندکس به مدل‌های `ServicePayment`، `RequestPayment`،
+  `FeedPost`، `BoostRequest` و `AdRequest` اضافه شد و ریلیشن‌های معکوس روی
+  `BusinessWorkspace` ثبت شد.
+- `apps/api/src/business-modules/workspace-resolver.ts` (جدید): `resolveWorkspaceId`
+  که کسب‌وکار مؤثر درخواست را (هدر `x-workspace-id` معتبر → پیش‌فرض → قدیمی‌ترین)
+  بدون ساخت رکورد تازه حل می‌کند و در نبود هیچ کسب‌وکار `null` برمی‌گرداند.
+- `apps/api/src/business-modules/business-modules.service.ts`: بک‌فیل یک‌باره‌ی
+  `backfillPanelWorkspaceScopes` (مارکر `panelWorkspaceScopeV1`) که رکوردهای قدیمی
+  بدون `workspaceId` را به کسب‌وکار پیش‌فرض مالک می‌چسباند.
+- `apps/api/src/payments/payments.service.ts`: `mine` با انتخاب کسب‌وکار فیلتر
+  می‌شود و ردیف‌های کیف پول (سطح حساب) در حالت کسب‌وکار نمایش داده نمی‌شوند.
+- `apps/api/src/feeds/feeds.service.ts`: در `myOverview` پست‌ها و کارت/بیولینک‌های
+  قابل‌تگ فقط از کسب‌وکار فعال؛ در `createPost` تخصیص `workspaceId` هنگام ساخت.
+- `apps/api/src/boosts/boosts.service.ts` و `apps/api/src/ads/ads.service.ts`:
+  `overview` (فهرست کارت/بیولینک/پست + سابقه‌ی پله/تبلیغ) با کسب‌وکار فعال فیلتر
+  می‌شود و در ساخت درخواست پله/تبلیغ `workspaceId` ثبت می‌گردد.
+- `apps/api/src/points/points.service.ts`: درخواست‌های تبلیغی که از دریافت جایزه
+  ساخته می‌شوند با کسب‌وکار فعال ثبت می‌شوند.
+- `apps/api/src/zohal/zohal.service.ts`، `apps/api/src/profile/profile.service.ts` و
+  `apps/api/src/request-payments/request-payments.service.ts`: تخصیص `workspaceId`
+  به پرداخت‌های استعلام/خدمت هنگام شروع پرداخت.
+
+**تأیید/تست:**
+- `tsc --noEmit` در `apps/api` بدون خطا؛ eslint روی فایل‌های تغییریافته بدون خطا؛
+  `check_api_docs.py` سبز (۸۶ کنترلر / ۷۷۶ مسیر)؛ `sync_install.py --check` بدون
+  تغییر معلق.
+- `prisma db push` + `generate` داخل کانتینر؛ اجرای موفق بک‌فیل
+  (`panelWorkspaceScopeV1`) بدون هیچ رکورد بدون‌کسب‌وکار که مالکش هم‌خوان نباشد.
+- تست زنده‌ی API (کاربر با دو کسب‌وکار): `GET /payments/mine` با هدر کسب‌وکار اول
+  ۵ رکورد (۲ استعلام + ماژول + پله + تبلیغ) و با کسب‌وکار دوم فقط ۱ رکورد (بسته‌ی
+  مدیریت همان کسب‌وکار) برگرداند؛ `GET /feeds/mine`، `GET /boosts/overview` و
+  `GET /ads/overview` نیز برای کسب‌وکار دوم کاملاً خالی و فقط داده‌ی کسب‌وکار اول
+  را در آن برگرداندند.
 
 ## ۱۴۰۵/۰۹/۰۹ — هم‌گام‌سازی کل داشبورد با کسب‌وکار انتخاب‌شده — نسخه `v5.1.1`
 

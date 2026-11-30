@@ -19,6 +19,7 @@ import { randomBytes } from 'node:crypto';
 import { ActivityService } from '../activity/activity.service';
 import { ApiIrService } from '../apiir/apiir.service';
 import { OtpService } from '../auth/otp.service';
+import { resolveWorkspaceId } from '../business-modules/workspace-resolver';
 import { paypingReturnBaseUrl } from '../common/app-url';
 import { isProfileComplete, isValidNationalCode } from '../common/national-code';
 import { FINANCE_SOURCE_TYPES } from '../finance/finance.constants';
@@ -1186,9 +1187,11 @@ export class ProfileService {
       });
     }
     const clientRefId = randomBytes(16).toString('hex');
+    const workspaceId = await resolveWorkspaceId(this.prisma, userId);
     const payment = await this.prisma.servicePayment.create({
       data: {
         userId,
+        workspaceId,
         serviceKey: 'identity_bundle',
         amount: total,
         items: { modules } as unknown as Prisma.InputJsonValue,

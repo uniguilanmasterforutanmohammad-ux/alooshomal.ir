@@ -12,6 +12,7 @@ import { PaymentStatus, Prisma, WalletEntryKind } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 
 import { ActivityService } from '../activity/activity.service';
+import { resolveWorkspaceId } from '../business-modules/workspace-resolver';
 import { paypingReturnBaseUrl } from '../common/app-url';
 import { FacetsCacheService } from '../common/facets-cache.service';
 import { FINANCE_SOURCE_TYPES } from '../finance/finance.constants';
@@ -1237,9 +1238,11 @@ export class ZohalService {
       },
     });
     const clientRefId = randomBytes(16).toString('hex');
+    const workspaceId = await resolveWorkspaceId(this.prisma, userId);
     const payment = await this.prisma.servicePayment.create({
       data: {
         userId,
+        workspaceId,
         serviceKey,
         title,
         amount,

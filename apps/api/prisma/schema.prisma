@@ -238,6 +238,7 @@ model UserFeedSubscription {
 model FeedPost {
   id          String         @id @default(cuid())
   userId      String
+  workspaceId String?
   body        String?
   images      String[]       @default([])
   topicId     String?
@@ -267,6 +268,7 @@ model FeedPost {
   updatedAt   DateTime       @updatedAt
 
   user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace BusinessWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
   topic FeedTopic? @relation(fields: [topicId], references: [id], onDelete: SetNull)
   tagBiolink     Biolink?      @relation("FeedTagBiolink", fields: [tagBiolinkId], references: [id], onDelete: SetNull)
   tagBusinessCard BusinessCard? @relation("FeedTagBusinessCard", fields: [tagBusinessCardId], references: [id], onDelete: SetNull)
@@ -276,6 +278,7 @@ model FeedPost {
   comments FeedComment[]
 
   @@index([userId])
+  @@index([workspaceId])
   @@index([status, publishedAt])
   @@index([topicId])
   @@index([tagKind])
@@ -1581,6 +1584,7 @@ model SubscriptionPayment {
 model BoostRequest {
   id          String          @id @default(cuid())
   userId      String
+  workspaceId String?
   kind        BoostTargetKind
   targetId    String
   feature     BoostFeature    @default(POLE)
@@ -1592,10 +1596,12 @@ model BoostRequest {
   adminNote   String?
 
   user    User  @relation("UserBoostRequests", fields: [userId], references: [id], onDelete: Cascade)
+  workspace BusinessWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
   decidedBy User? @relation("BoostDecisions", fields: [decidedById], references: [id], onDelete: SetNull)
   payment RequestPayment?
 
   @@index([userId])
+  @@index([workspaceId])
   @@index([kind, targetId])
   @@index([status])
   @@map("boost_requests")
@@ -1609,6 +1615,7 @@ model BoostRequest {
 model AdRequest {
   id          String        @id @default(cuid())
   userId      String
+  workspaceId String?
   kind        AdTargetKind
   targetId    String
   /// HOME (default) or DIRECTORY — kept separate from BoostRequest so a «پله»
@@ -1624,10 +1631,12 @@ model AdRequest {
   adminNote   String?
 
   user      User  @relation("UserAdRequests", fields: [userId], references: [id], onDelete: Cascade)
+  workspace BusinessWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
   decidedBy User? @relation("AdDecisions", fields: [decidedById], references: [id], onDelete: SetNull)
   payment   RequestPayment?
 
   @@index([userId])
+  @@index([workspaceId])
   @@index([placement, targetId])
   @@index([status])
   @@index([endsAt])
@@ -1641,6 +1650,7 @@ model AdRequest {
 model RequestPayment {
   id             String               @id @default(cuid())
   userId         String
+  workspaceId    String?
   target         RequestPaymentTarget
   boostRequestId String?              @unique
   adRequestId    String?              @unique
@@ -1660,10 +1670,12 @@ model RequestPayment {
   updatedAt      DateTime             @updatedAt
 
   user         User          @relation("UserRequestPayments", fields: [userId], references: [id], onDelete: Cascade)
+  workspace    BusinessWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
   boostRequest BoostRequest? @relation(fields: [boostRequestId], references: [id], onDelete: Cascade)
   adRequest    AdRequest?    @relation(fields: [adRequestId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([workspaceId])
   @@index([status])
   @@index([target])
   @@map("request_payments")
@@ -1766,6 +1778,7 @@ model WalletPayment {
 model ServicePayment {
   id            String        @id @default(cuid())
   userId        String
+  workspaceId   String?
   /// Stable service identifier, e.g. `identity_bundle`.
   serviceKey    String
   /// Human-readable title of what was bought (bundle name or composite label).
@@ -1800,8 +1813,10 @@ model ServicePayment {
   updatedAt     DateTime      @updatedAt
 
   user User @relation("UserServicePayments", fields: [userId], references: [id], onDelete: Cascade)
+  workspace BusinessWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
+  @@index([workspaceId])
   @@index([status])
   @@index([serviceKey])
   @@map("service_payments")
@@ -2122,6 +2137,11 @@ model BusinessWorkspace {
   modules         BusinessModuleActivation[]
   purchases       BusinessModulePurchase[]
   subscriptionPayments SubscriptionPayment[]
+  servicePayments ServicePayment[]
+  requestPayments RequestPayment[]
+  feedPosts       FeedPost[]
+  boostRequests   BoostRequest[]
+  adRequests      AdRequest[]
   properties      AccommodationProperty[]
   channels        AccommodationChannel[]
   bookingRequests AccommodationBookingRequest[]
