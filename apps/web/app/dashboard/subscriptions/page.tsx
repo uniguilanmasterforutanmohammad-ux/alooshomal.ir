@@ -557,7 +557,7 @@ export default function SubscriptionsPage() {
             {mine.businessPackages.map((item) => (
               <div
                 key={item.workspaceId}
-                className="flex items-start gap-3 rounded-xl border border-[var(--vintage-border)] bg-white/60 p-4"
+                className="flex items-start gap-3 rounded-xl border border-[var(--vintage-border)] bg-[var(--vintage-surface)] p-4"
               >
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-light text-brand">
                   <Store className="size-5" aria-hidden />
@@ -566,12 +566,12 @@ export default function SubscriptionsPage() {
                   <p className="text-base font-extrabold text-ink">{item.name}</p>
                   <p className="mt-0.5 text-sm text-muted">{item.label}</p>
                   {item.free || !item.paidUntil ? (
-                    <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-xs font-bold text-green-700">
+                    <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
                       <Check className="size-3.5" aria-hidden />
                       فعال — بسته‌ی پیش‌فرض و رایگان
                     </p>
                   ) : (
-                    <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-xs font-bold text-green-700">
+                    <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
                       <CalendarDays className="size-3.5" aria-hidden />
                       فعال تا {faDateTime(item.paidUntil)}
                     </p>
