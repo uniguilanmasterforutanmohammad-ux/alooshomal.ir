@@ -27,6 +27,7 @@ import { useDirectoryDetail } from '@/lib/directory-detail';
 import { FitContent } from '@/components/ui/FitContent';
 import { RecordView } from '@/components/ui/RecordView';
 import { DetailTags } from '@/components/ui/DetailTags';
+import { ProtectedPhone } from '@/components/ui/ProtectedPhone';
 import { VerificationBadge } from '@/components/ui/VerificationBadge';
 
 interface Props {
@@ -74,8 +75,15 @@ export function DirectoryBiolinkDetail({ slug, onClose, hideHeader }: Props) {
 
   const initials = biolink.fullName.trim().slice(0, 1);
 
-  const rows: Array<{ Icon: typeof Phone; label: string; value: string; href: string }> = [];
-  if (biolink.phone) rows.push({ Icon: Phone, label: 'تلفن', value: biolink.phone, href: `tel:${biolink.phone}` });
+  const rows: Array<{
+    Icon: typeof Phone;
+    label: string;
+    value: string;
+    href: string;
+    /** contact number: blurred for guests until they sign in */
+    phone?: boolean;
+  }> = [];
+  if (biolink.phone) rows.push({ Icon: Phone, label: 'تلفن', value: biolink.phone, href: `tel:${biolink.phone}`, phone: true });
   if (biolink.email) rows.push({ Icon: Mail, label: 'ایمیل', value: biolink.email, href: `mailto:${biolink.email}` });
   if (biolink.website) rows.push({ Icon: Globe, label: 'وب‌سایت', value: biolink.website, href: biolink.website });
   if (biolink.address) rows.push({ Icon: MapPin, label: 'آدرس', value: biolink.address, href: '' });
@@ -174,14 +182,22 @@ export function DirectoryBiolinkDetail({ slug, onClose, hideHeader }: Props) {
                 <span className="flex items-center gap-3 py-3 text-sm">
                   <row.Icon className="size-4 shrink-0 text-brand" aria-hidden />
                   <span className="w-20 shrink-0 text-xs text-muted">{row.label}</span>
-                  <span dir={row.href ? 'ltr' : 'rtl'} className="min-w-0 flex-1 truncate text-ink">
-                    {row.value}
-                  </span>
+                  {row.phone ? (
+                    <ProtectedPhone
+                      number={row.value}
+                      tel
+                      className="min-w-0 flex-1 truncate text-ink"
+                    />
+                  ) : (
+                    <span dir={row.href ? 'ltr' : 'rtl'} className="min-w-0 flex-1 truncate text-ink">
+                      {row.value}
+                    </span>
+                  )}
                 </span>
               );
               return (
                 <li key={row.label}>
-                  {row.href ? (
+                  {row.href && !row.phone ? (
                     <a
                       href={row.href}
                       target={row.href.startsWith('http') ? '_blank' : undefined}

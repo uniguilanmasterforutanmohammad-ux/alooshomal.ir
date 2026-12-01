@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { MapPin, Phone, Smartphone } from 'lucide-react';
 
 import { LikeButton } from '@/components/ui/LikeButton';
+import { ProtectedCallButton, ProtectedPhone } from '@/components/ui/ProtectedPhone';
 import { SaveButton } from '@/components/ui/SaveButton';
 import { VerificationBadge } from '@/components/ui/VerificationBadge';
 import type { DirectoryBusinessCard } from '@/lib/api';
@@ -153,18 +154,18 @@ export function DirectoryBusinessCardNotebook({
                       <span className="notebook-phone">
                         <Smartphone className="size-3.5" aria-hidden />
                         <span className="notebook-phone-label">همراه</span>
-                        <span className="notebook-phone-num">
+                        <ProtectedPhone number={mobile} className="notebook-phone-num">
                           {highlight(mobile, normalizedQuery)}
-                        </span>
+                        </ProtectedPhone>
                       </span>
                     ) : null}
                     {landline ? (
                       <span className="notebook-phone">
                         <Phone className="size-3.5" aria-hidden />
                         <span className="notebook-phone-label">ثابت</span>
-                        <span className="notebook-phone-num">
+                        <ProtectedPhone number={landline} className="notebook-phone-num">
                           {highlight(landline, normalizedQuery)}
-                        </span>
+                        </ProtectedPhone>
                       </span>
                     ) : null}
                   </div>
@@ -184,13 +185,11 @@ export function DirectoryBusinessCardNotebook({
                     initialSaved={card.saved ?? false}
                   />
                   {primary ? (
-                    <a
+                    <ProtectedCallButton
+                      number={primary}
                       className="notebook-call"
-                      href={`tel:${primary}`}
-                      aria-label={`تماس با ${card.fullName}`}
-                    >
-                      تماس
-                    </a>
+                      guestLabel="ورود"
+                    />
                   ) : null}
                 </div>
               </div>

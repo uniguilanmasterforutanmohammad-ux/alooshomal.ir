@@ -186,7 +186,7 @@ export function DirectoryBiolinkContent({
       ) : (
       <div className="directory-grid mt-5 grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(320px,44%)] lg:grid-cols-[1fr_420px]">
         <section className="order-2 flex min-h-0 flex-col md:order-1">
-          <div className="directory-list min-h-0 flex-1">
+          <div className="directory-list directory-list-cards min-h-0 flex-1">
             {loading && items.length === 0 ? (
               <div className="space-y-3">
                 {Array.from({ length: 5 }).map((_, index) => (

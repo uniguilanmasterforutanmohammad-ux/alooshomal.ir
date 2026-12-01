@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 
 import { LikeButton } from '@/components/ui/LikeButton';
+import { ProtectedPhone } from '@/components/ui/ProtectedPhone';
 import { SaveButton } from '@/components/ui/SaveButton';
 import { VerificationBadge } from '@/components/ui/VerificationBadge';
 import { readableAccent } from '@/lib/card-spectrum';
@@ -150,18 +151,14 @@ export function DirectoryContactTile({
           {mobileNum ? (
             <span className="directory-tile-phone">
               <span className="directory-tile-phone-label">همراه</span>
-              <span dir="ltr" className="directory-tile-phone-num">
-                {mobileNum}
-              </span>
+              <ProtectedPhone number={mobileNum} className="directory-tile-phone-num" />
               <Smartphone className="directory-tile-icon" aria-hidden />
             </span>
           ) : null}
           {landlineNum ? (
             <span className="directory-tile-phone">
               <span className="directory-tile-phone-label">ثابت</span>
-              <span dir="ltr" className="directory-tile-phone-num">
-                {landlineNum}
-              </span>
+              <ProtectedPhone number={landlineNum} className="directory-tile-phone-num" />
               <Phone className="directory-tile-icon" aria-hidden />
             </span>
           ) : null}

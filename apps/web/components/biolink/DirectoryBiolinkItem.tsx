@@ -6,6 +6,7 @@ import { Building2, Phone, Smartphone, UserRound } from 'lucide-react';
 
 import { BoostBadge } from '@/components/ui/BoostBadge';
 import { LikeButton } from '@/components/ui/LikeButton';
+import { ProtectedPhone } from '@/components/ui/ProtectedPhone';
 import { SaveButton } from '@/components/ui/SaveButton';
 import { VerificationBadge } from '@/components/ui/VerificationBadge';
 import { readableAccent } from '@/lib/card-spectrum';
@@ -37,14 +38,14 @@ export function DirectoryBiolinkItem({ biolink, selected, onSelect }: Props) {
         <span className="inline-flex items-center gap-1.5">
           <Smartphone className="size-3.5 shrink-0 text-brand" aria-hidden />
           <span className="sr-only">تلفن همراه</span>
-          <span dir="ltr">{mobile}</span>
+          <ProtectedPhone number={mobile} />
         </span>
       ) : null}
       {landline ? (
         <span className="inline-flex items-center gap-1.5">
           <Phone className="size-3.5 shrink-0 text-brand" aria-hidden />
           <span className="sr-only">تلفن ثابت</span>
-          <span dir="ltr">{landline}</span>
+          <ProtectedPhone number={landline} />
         </span>
       ) : null}
     </>

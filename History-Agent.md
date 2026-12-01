@@ -20,7 +20,44 @@
 > می‌کند و منبع یکتای آن `apps/web/lib/version.ts` است (نمایش در فوتر پنل کاربری و
 > صفحات عمومی). ایجنت پس از اتمام و تست هر تغییر، به‌طور خودکار و بر اساس حجم درخواست
 > نسخه را بالا می‌برد: تغییرات بزرگ/شکستن‌ساز → `MAJOR`، قابلیت جدید → `MINOR`،
-> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.10.4**.
+> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.11.0**.
+
+## ۱۴۰۵/۰۹/۱۰ — هم‌اندازه‌شدن کارت‌های بیولینک با کارت ویزیت + بلر راه‌های تماس تا ورود کاربر — نسخه `v5.11.0`
+
+**هدف:** در `/biolinks` کارت‌های ستون سمت راست مثل `/business-cards` هم‌اندازه‌ی
+کارت‌های «پیشنهاد شمالی کارت» صفحه‌ی اصلی شوند؛ و در `/biolinks`،
+`/business-cards` و صفحه‌ی اصلی، شماره‌های تماس برای مهمان بلر شود تا کاربر برای
+دیدن آن‌ها حتماً وارد حساب شود.
+
+**تغییرات:**
+- `apps/web/components/ui/ProtectedPhone.tsx` (جدید): کامپوننت کلاینت
+  `ProtectedPhone` (شماره‌ی بلرشده + لینک ورود با `next`) و `ProtectedCallButton`
+  (دکمه‌ی «تماس» که برای مهمان به «ورود برای تماس» تبدیل می‌شود).
+- `apps/web/components/businesscard/DirectoryBusinessCardItem.tsx` و
+  `apps/web/components/biolink/DirectoryBiolinkItem.tsx`: شماره‌ها با
+  `ProtectedPhone` رندر می‌شوند.
+- `apps/web/components/ui/DirectoryContactTile.tsx` و
+  `apps/web/components/businesscard/DirectoryBusinessCardNotebook.tsx`: نمای کاشی و
+  دفترچه‌ی تلفن هم برای مهمان بلر و دکمه‌ی تماس پشت ورود می‌رود.
+- `apps/web/components/businesscard/DirectoryBusinessCardDetail.tsx` و
+  `apps/web/components/biolink/DirectoryBiolinkDetail.tsx`: ردیف‌های «تلفن/همراه»
+  پنل جزئیات برای مهمان بلر و بدون `tel:` است؛ کاربر واردشده لینک تماس دارد.
+- `apps/web/components/home/HomeBusinessSections.tsx`: شماره‌های کارت‌های صفحه‌ی
+  اصلی بلر و دکمه‌ی «تماس» برای مهمان «ورود برای تماس» شد.
+- `apps/web/components/biolink/DirectoryBiolinkContent.tsx`: کلاس
+  `directory-list-cards` به فهرست بیولینک اضافه شد.
+- `apps/web/app/globals.css`: توضیح قاعده‌ی `.directory-list-cards .directory-card`
+  به هر دو دایرکتوری تعمیم یافت (عرض `28rem` و وسط‌چین).
+
+**تأیید/تست:**
+- `./node_modules/.bin/tsc --noEmit` در `apps/web` بدون خطا.
+- Headless Chrome (مهمان): `/biolinks` و `/business-cards` عرض کارت ۴۴۸px و
+  وسط‌چین؛ شماره‌ها `a` با `href="/login?next=..."` و `filter: blur(4px)`؛ پنل
+  جزئیات و نمای کاشی/دفترچه هم بلر؛ صفحه‌ی اصلی دکمه‌ی «ورود برای تماس»؛ بدون خطای
+  کنسول.
+- Headless Chrome (کاربر واردشده با توکن ادمین): شماره‌ها `span` بدون بلر و در
+  پنل جزئیات لینک `tel:` فعال.
+- `python3 scripts/sync_install.py` و سپس `--check` بدون تغییر معلق (exit 0).
 
 ## ۱۴۰۵/۰۹/۱۰ — اعمال تغییرات ابعاد و آیکن شماره در «نمای لیست» کارت ویزیت — نسخه `v5.10.4`
 

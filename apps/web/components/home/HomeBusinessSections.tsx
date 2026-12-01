@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 
 import { ReportBusinessCardButton } from '@/components/businesscard/ReportBusinessCardButton';
+import { ProtectedCallButton, ProtectedPhone } from '@/components/ui/ProtectedPhone';
 import { VerificationBadge } from '@/components/ui/VerificationBadge';
 import type { HomeBusinessCard } from '@/lib/home-server';
 import { cn } from '@/lib/utils';
@@ -31,10 +32,6 @@ function allPhones(item: HomeBusinessCard): string[] {
     .map((value) => value?.trim())
     .filter((value): value is string => Boolean(value));
   return Array.from(new Set(list));
-}
-
-function telHref(number: string): string {
-  return `tel:${number.replace(/[^\d+]/g, '')}`;
 }
 
 function description(item: HomeBusinessCard): string {
@@ -188,7 +185,7 @@ function BusinessCardTile({
           {phones.length > 0 ? (
             phones.map((num) => (
               <span key={num} className="flex items-center gap-1">
-                <span dir="ltr">{num}</span>
+                <ProtectedPhone number={num} />
                 <Phone className="size-4 shrink-0" aria-hidden />
               </span>
             ))
@@ -233,13 +230,10 @@ function BusinessCardTile({
 
       <footer className="flex flex-wrap gap-2 py-2">
         {number ? (
-          <a
-            href={telHref(number)}
+          <ProtectedCallButton
+            number={number}
             className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-brand px-3 text-xs font-bold text-white transition hover:bg-brand-hover"
-          >
-            <Phone className="size-5" aria-hidden />
-            تماس
-          </a>
+          />
         ) : null}
         <Link
           href={`/business-cards/${item.slug}`}

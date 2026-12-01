@@ -273,10 +273,10 @@ body > .home-shell {
   direction: rtl;
 }
 
-/* Business-card list rows keep the same width as the home page's «پیشنهاد
-   شمالی کارت» tiles (max 28rem, centered) instead of stretching to the full
-   split-view column. Scoped to the business-card directory so the biolink
-   list keeps its wide rows. */
+/* Directory list rows (business cards and biolinks) keep the same width as the
+   home page's «پیشنهاد شمالی کارت» tiles (max 28rem, centered) instead of
+   stretching to the full split-view column. Scoped to the list containers that
+   opt in with `directory-list-cards`. */
 .directory-list-cards .directory-card {
   max-width: 28rem;
   margin-inline: auto;

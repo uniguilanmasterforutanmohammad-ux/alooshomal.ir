@@ -28,6 +28,7 @@ import { useDirectoryDetail } from '@/lib/directory-detail';
 import { FitContent } from '@/components/ui/FitContent';
 import { RecordView } from '@/components/ui/RecordView';
 import { DetailTags } from '@/components/ui/DetailTags';
+import { ProtectedPhone } from '@/components/ui/ProtectedPhone';
 import { VerificationBadge } from '@/components/ui/VerificationBadge';
 
 interface Props {
@@ -82,12 +83,14 @@ export function DirectoryBusinessCardDetail({ slug, onClose, hideHeader }: Props
     href: string;
     /** phones-only row (hidden from `md` up) */
     mobileOnly?: boolean;
+    /** contact number: blurred for guests until they sign in */
+    phone?: boolean;
   }> = [];
-  if (businessCard.phone) rows.push({ Icon: Phone, label: 'تلفن', value: businessCard.phone, href: `tel:${businessCard.phone}` });
+  if (businessCard.phone) rows.push({ Icon: Phone, label: 'تلفن', value: businessCard.phone, href: `tel:${businessCard.phone}`, phone: true });
   /* The mobile number is a phones-only addition: the desktop aside already
      mirrors the list's phone column, so this row is hidden from `md` up (see
      `.dir-detail-mobile-row` in globals.css). */
-  if (businessCard.mobile) rows.push({ Icon: Smartphone, label: 'همراه', value: businessCard.mobile, href: `tel:${businessCard.mobile}`, mobileOnly: true });
+  if (businessCard.mobile) rows.push({ Icon: Smartphone, label: 'همراه', value: businessCard.mobile, href: `tel:${businessCard.mobile}`, mobileOnly: true, phone: true });
   if (businessCard.email) rows.push({ Icon: Mail, label: 'ایمیل', value: businessCard.email, href: `mailto:${businessCard.email}` });
   if (businessCard.website) rows.push({ Icon: Globe, label: 'وب‌سایت', value: businessCard.website, href: businessCard.website });
   if (businessCard.address) rows.push({ Icon: MapPin, label: 'آدرس', value: businessCard.address, href: '' });
@@ -192,9 +195,17 @@ export function DirectoryBusinessCardDetail({ slug, onClose, hideHeader }: Props
                 <span className="flex items-center gap-3 py-3 text-sm">
                   <row.Icon className="size-4 shrink-0 text-brand" aria-hidden />
                   <span className="w-20 shrink-0 text-xs text-muted">{row.label}</span>
-                  <span dir={row.href ? 'ltr' : 'rtl'} className="min-w-0 flex-1 truncate text-ink">
-                    {row.value}
-                  </span>
+                  {row.phone ? (
+                    <ProtectedPhone
+                      number={row.value}
+                      tel
+                      className="min-w-0 flex-1 truncate text-ink"
+                    />
+                  ) : (
+                    <span dir={row.href ? 'ltr' : 'rtl'} className="min-w-0 flex-1 truncate text-ink">
+                      {row.value}
+                    </span>
+                  )}
                 </span>
               );
               return (
@@ -202,7 +213,7 @@ export function DirectoryBusinessCardDetail({ slug, onClose, hideHeader }: Props
                   key={row.label}
                   className={row.mobileOnly ? 'dir-detail-mobile-row' : undefined}
                 >
-                  {row.href ? (
+                  {row.href && !row.phone ? (
                     <a
                       href={row.href}
                       target={row.href.startsWith('http') ? '_blank' : undefined}
