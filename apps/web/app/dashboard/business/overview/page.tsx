@@ -472,7 +472,7 @@ function BusinessPanelContent() {
                                 option.months === extensionTermData.months;
                               return (
                                 <button
-                                  key={option.months}
+                                  key={`${option.months}-${option.minutes ?? 'month'}`}
                                   type="button"
                                   onClick={() =>
                                     setSelectedTerm((current) => ({
@@ -488,7 +488,7 @@ function BusinessPanelContent() {
                                   )}
                                 >
                                   <span className="font-bold">
-                                    {termLabel(option.months)}
+                                    {option.label ?? termLabel(option.months)}
                                   </span>
                                   <span>
                                     {option.price > 0
@@ -558,7 +558,7 @@ function BusinessPanelContent() {
                             );
                             return (
                               <button
-                                key={option.months}
+                                key={`${option.months}-${option.minutes ?? 'month'}`}
                                 type="button"
                                 onClick={() =>
                                   setSelectedTerm((current) => ({
@@ -574,7 +574,7 @@ function BusinessPanelContent() {
                                 )}
                               >
                                 <span className="font-bold">
-                                  {termLabel(option.months)}
+                                  {option.label ?? termLabel(option.months)}
                                 </span>
                                 <span>
                                   {optionPrice > 0

@@ -47,7 +47,13 @@ export interface AdminManagement {
   modules: AdminManagementModule[];
   totalPrice: number;
   discounts: { 3: number; 6: number; 12: number };
-  terms: Array<{ months: 1 | 3 | 6 | 12; price: number; discount: number }>;
+  terms: Array<{
+    months: 1 | 3 | 6 | 12;
+    minutes?: number | null;
+    label?: string;
+    price: number;
+    discount: number;
+  }>;
   productCode: string | null;
   productCodes: Record<string, string | null>;
   lastSyncedAt: string | null;

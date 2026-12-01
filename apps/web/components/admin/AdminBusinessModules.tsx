@@ -676,14 +676,15 @@ export function AdminBusinessModules() {
                 <div className="flex flex-wrap gap-1">
                   {management.terms.map((term) => (
                     <span
-                      key={term.months}
+                      key={`${term.months}-${term.minutes ?? 'month'}`}
                       className="rounded-full border border-[var(--vintage-border)] px-2 py-0.5 text-[10px] text-muted"
                     >
-                      {term.months === 1
-                        ? '۱ ماهه'
-                        : term.months === 12
-                          ? 'یک‌ساله'
-                          : `${term.months} ماهه`}
+                      {term.label ??
+                        (term.months === 1
+                          ? '۱ ماهه'
+                          : term.months === 12
+                            ? 'یک‌ساله'
+                            : `${term.months} ماهه`)}
                       :{' '}
                       <b className="text-ink">
                         {formatToman(term.price)} تومان
