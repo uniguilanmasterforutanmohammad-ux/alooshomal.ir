@@ -37,16 +37,16 @@ export function DirectoryBusinessCardItem({ businessCard, selected, onSelect }: 
     <>
       {mobile ? (
         <span className="inline-flex items-center gap-1.5">
-          <Smartphone className="size-3.5 shrink-0 text-brand" aria-hidden />
           <span className="sr-only">تلفن همراه</span>
           <span dir="ltr">{mobile}</span>
+          <Smartphone className="size-3.5 shrink-0 text-brand" aria-hidden />
         </span>
       ) : null}
       {landline ? (
         <span className="inline-flex items-center gap-1.5">
-          <Phone className="size-3.5 shrink-0 text-brand" aria-hidden />
           <span className="sr-only">تلفن ثابت</span>
           <span dir="ltr">{landline}</span>
+          <Phone className="size-3.5 shrink-0 text-brand" aria-hidden />
         </span>
       ) : null}
     </>
