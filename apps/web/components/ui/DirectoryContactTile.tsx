@@ -149,20 +149,20 @@ export function DirectoryContactTile({
         <div className="directory-tile-phones">
           {mobileNum ? (
             <span className="directory-tile-phone">
-              <Smartphone className="directory-tile-icon" aria-hidden />
               <span className="directory-tile-phone-label">همراه</span>
               <span dir="ltr" className="directory-tile-phone-num">
                 {mobileNum}
               </span>
+              <Smartphone className="directory-tile-icon" aria-hidden />
             </span>
           ) : null}
           {landlineNum ? (
             <span className="directory-tile-phone">
-              <Phone className="directory-tile-icon" aria-hidden />
               <span className="directory-tile-phone-label">ثابت</span>
               <span dir="ltr" className="directory-tile-phone-num">
                 {landlineNum}
               </span>
+              <Phone className="directory-tile-icon" aria-hidden />
             </span>
           ) : null}
         </div>

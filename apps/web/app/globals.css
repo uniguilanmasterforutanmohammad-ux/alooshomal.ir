@@ -807,6 +807,20 @@ html[data-theme] .home-shell footer.site-footer,
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   align-items: start;
 }
+/* Business-card tiles mirror the home «پیشنهاد شمالی کارت» cards: wider
+   columns, a content-sized card (no fixed 200px box) capped at the same 28rem
+   width, so both lists read as the same kind of card. */
+.directory-tiles-grid-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.directory-tile[data-kind='business-cards'] {
+  width: 100%;
+  max-width: 28rem;
+  margin-inline: auto;
+}
+.directory-tile[data-kind='business-cards'] .directory-tile-card {
+  height: auto;
+}
 /* Every tile shows the same contact information as the «دفترچه تلفن» rows —
    name, role · company, city · business and both numbers — inside a fixed-size
    card. Long values truncate with an ellipsis so the tile never reflows. */
