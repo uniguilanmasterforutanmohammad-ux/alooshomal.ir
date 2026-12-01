@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import {
   ArrowRight,
-  Crown,
   ExternalLink,
   Globe,
   Home,
@@ -228,12 +227,6 @@ export function PublicBusinessCardView({ businessCard, qr, link, like }: Props) 
                 <ExternalLink className="size-3.5" aria-hidden />
                 صفحه کسب‌وکار
               </Link>
-              {businessCard.planName ? (
-                <span className="record-pill">
-                  <Crown className="size-3.5" aria-hidden />
-                  نوع اشتراک: {businessCard.planName}
-                </span>
-              ) : null}
               <OwnerEditButton
                 ownerUserId={businessCard.userId}
                 href={`/dashboard/business-cards/${businessCard.id}/edit`}

@@ -1593,7 +1593,11 @@ a.record-row:hover {
   font-weight: 800;
   line-height: 1.35;
   color: #fff;
-  overflow-wrap: anywhere;
+  /* Keep «نام و نام خانوادگی» on a single line beside the verification tick;
+     an over-long name truncates instead of wrapping to a second line. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bizcard-role {
