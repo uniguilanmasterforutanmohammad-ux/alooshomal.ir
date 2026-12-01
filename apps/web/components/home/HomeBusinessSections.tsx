@@ -25,13 +25,12 @@ function reviewCount(item: HomeBusinessCard): string {
   return Math.max(0, Number(item.ratingCount) || 0).toLocaleString('fa-IR');
 }
 
-function phoneNumber(item: HomeBusinessCard): string | null {
-  return (
-    item.phone?.trim() ||
-    item.mobile?.trim() ||
-    item.otherPhones?.find((entry) => entry.trim())?.trim() ||
-    null
-  );
+/** Every distinct phone number of the card (landline, mobile and extras). */
+function allPhones(item: HomeBusinessCard): string[] {
+  const list = [item.phone, item.mobile, ...(item.otherPhones ?? [])]
+    .map((value) => value?.trim())
+    .filter((value): value is string => Boolean(value));
+  return Array.from(new Set(list));
 }
 
 function telHref(number: string): string {
@@ -41,7 +40,6 @@ function telHref(number: string): string {
 function description(item: HomeBusinessCard): string {
   return (
     item.bio?.trim() ||
-    [item.jobTitle, item.company].filter(Boolean).join(' · ') ||
     item.tags?.slice(0, 3).join(' · ') ||
     'کارت ویزیت دیجیتال شمالی کارت'
   );
@@ -110,7 +108,8 @@ function BusinessCardTile({
   rank?: number;
 }) {
   const gallery = galleryImages(item);
-  const number = phoneNumber(item);
+  const phones = allPhones(item);
+  const number = phones[0] ?? null;
   const hasRating = item.ratingCount > 0 && item.ratingAvg > 0;
 
   return (
@@ -148,6 +147,11 @@ function BusinessCardTile({
             className="shrink-0"
           />
         </div>
+        {item.jobTitle || item.company ? (
+          <p className="text-xs font-bold leading-6 text-ink">
+            {[item.jobTitle, item.company].filter(Boolean).join(' · ')}
+          </p>
+        ) : null}
         <p className="line-clamp-2 text-[0.688rem] leading-5 text-muted">
           {description(item)}
         </p>
@@ -180,10 +184,14 @@ function BusinessCardTile({
             </>
           )}
         </div>
-        <div className="flex items-center gap-1 text-[0.625rem] leading-4 text-muted">
-          <Phone className="size-4 shrink-0" aria-hidden />
-          {number ? (
-            <span dir="ltr">{number}</span>
+        <div className="flex flex-col gap-0.5 text-[0.625rem] leading-4 text-muted">
+          {phones.length > 0 ? (
+            phones.map((num) => (
+              <span key={num} className="flex items-center gap-1">
+                <span dir="ltr">{num}</span>
+                <Phone className="size-4 shrink-0" aria-hidden />
+              </span>
+            ))
           ) : (
             <span>بدون شماره تماس</span>
           )}
