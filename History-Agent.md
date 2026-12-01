@@ -20,7 +20,45 @@
 > می‌کند و منبع یکتای آن `apps/web/lib/version.ts` است (نمایش در فوتر پنل کاربری و
 > صفحات عمومی). ایجنت پس از اتمام و تست هر تغییر، به‌طور خودکار و بر اساس حجم درخواست
 > نسخه را بالا می‌برد: تغییرات بزرگ/شکستن‌ساز → `MAJOR`، قابلیت جدید → `MINOR`،
-> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.7.0**.
+> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.8.0**.
+
+## ۱۴۰۵/۰۹/۱۰ — اتصال پرونده‌ی بیمار به بیمار با شماره موبایل به‌جای کد ملی — نسخه `v5.8.0`
+
+**هدف:** در ماژول پرونده‌ی بیماران کلینیک، شناسه‌ی اتصال بیمار به پرونده (صفحه‌ی
+عمومی بعد از اسکن QR) از «کد ملی» به «شماره موبایل» تغییر کند تا بیمار با شماره‌ی
+همراه خود نوبت‌ها و موارد مورد نیاز را ببیند. چون یک خانواده ممکن است یک شماره
+داشته باشد، همه‌ی پرونده‌های منطبق برگردانده و نمایش داده می‌شوند. کد ملی همچنان
+برای استعلام هویتی و جلوگیری از استعلام تکراری حفظ شد.
+
+**تغییرات:**
+- `apps/api/src/clinic/dto/clinic.dto.ts`: `PublicClinicLookupDto` از `nationalId`
+  به `phone` تغییر کرد.
+- `apps/api/src/clinic/clinic.service.ts`: افزودن `normalizePhone()` (تبدیل
+  `+98`/`0098`/۱۰رقمی به `09xxxxxxxxx`) و بازنویسی `publicLookup()` برای جستجو
+  با موبایل و بازگرداندن آرایه‌ی `patients[]` (پشتیبانی از شماره‌ی مشترک خانواده).
+- `apps/api/prisma/schema.prisma`: افزودن ایندکس `[workspaceId, phone]` به
+  `ClinicPatient` برای سرعت جستجوی عمومی.
+- `apps/web/lib/api/types/business-modules.ts`: `PublicClinicLookupResult` به
+  `patients: PublicClinicPatientRecord[]` و افزودن نوع رکورد.
+- `apps/web/app/clinic/[token]/ClinicLookupPanel.tsx`: ورودی شماره موبایل و
+  رندر چند پرونده‌ی منطبق.
+- `apps/web/app/clinic/[token]/page.tsx` و
+  `apps/web/app/dashboard/business/clinic-patients/page.tsx`: متن راهنمای QR از
+  «کد ملی» به «شماره موبایل».
+- `docs/API.md`: به‌روزرسانی قرارداد `POST /public/clinic/:token/lookup`.
+
+**تأیید/تست:**
+- `./node_modules/.bin/tsc --noEmit --incremental false` در `apps/api` بدون خطا.
+- `./node_modules/.bin/tsc --noEmit` در `apps/web` بدون خطا.
+- `python3 scripts/check_api_docs.py` → ۹۰ کنترلر / ۷۹۴ مسیر، همه مستند (exit 0).
+- `python3 scripts/sync_install.py` و سپس `--check` بدون تغییر معلق (exit 0).
+- `prisma db push` (افزودن ایندکس) و `prisma generate` موفق.
+- تست API زنده: lookup با `09121234567` و `+989121234567` (نرمال‌سازی) هر دو
+  پرونده را برگرداندند، `secretaryNote` افشا نشد؛ شماره‌ی نادرست پیام ۴۰۴ داد؛
+  با دو بیمار هم‌شماره، `patients` طول ۲ برگرداند.
+- بررسی مرورگر headless: صفحه‌ی `/clinic/<token>` با ورود موبایل هر دو پرونده،
+  نوبت بعدی و موارد مورد نیاز را بدون خطای کنسول نشان داد.
+- داده‌های تست (بیماران، نوبت، استعلام، پروفایل و ردیف‌های `test-clinic-*`) پاک شدند.
 
 ## ۱۴۰۵/۰۹/۱۰ — ماژول پرونده‌ی بیماران کلینیک: استعلام هویتی پولی، ثبت موبایل و QR اختصاصی — نسخه `v5.7.0`
 

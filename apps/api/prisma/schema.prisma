@@ -3743,6 +3743,7 @@ model ClinicPatient {
 
   @@index([workspaceId, status])
   @@index([workspaceId, fullName])
+  @@index([workspaceId, phone])
   @@unique([workspaceId, nationalId])
   @@map("clinic_patients")
 }

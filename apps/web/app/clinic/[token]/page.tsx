@@ -8,7 +8,7 @@ import { ClinicLookupPanel } from './ClinicLookupPanel';
 
 export const metadata: Metadata = {
   title: 'نوبت‌های من در کلینیک',
-  description: 'با کد ملی، نوبت‌ها و موارد مورد نیاز مراجعه را ببینید.',
+  description: 'با شماره موبایل، نوبت‌ها و موارد مورد نیاز مراجعه را ببینید.',
   robots: { index: false, follow: false },
 };
 

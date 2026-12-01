@@ -51,6 +51,15 @@ export class ClinicService {
       .replace(/\D/g, '');
   }
 
+  /** Normalizes an Iranian mobile number to `09xxxxxxxxx`. */
+  private normalizePhone(value: string): string {
+    let digits = this.normalizeDigits(value);
+    if (digits.startsWith('0098')) digits = digits.slice(4);
+    else if (digits.startsWith('98') && digits.length === 12) digits = digits.slice(2);
+    if (digits.length === 10 && digits.startsWith('9')) digits = `0${digits}`;
+    return digits;
+  }
+
   private parseJalaliBirthDate(value: string): Date {
     const [year, month, day] = value.split('/').map(Number);
     const date = jalaliToDate(year, month, day);
@@ -571,57 +580,68 @@ export class ClinicService {
     };
   }
 
-  /** A patient enters their national code to see their visits in this clinic. */
+  /**
+   * A patient enters their mobile number to see their visits in this clinic.
+   * The mobile is the link between the patient and their record; since a
+   * family may share one number, every matching record is returned.
+   */
   async publicLookup(token: string, dto: PublicClinicLookupDto) {
     const profile = await this.clinicProfileByToken(token);
-    const nationalId = this.normalizeDigits(dto.nationalId);
-    if (!isValidNationalCode(nationalId)) {
-      throw new BadRequestException('کد ملی معتبر نیست');
+    const phone = this.normalizePhone(dto.phone);
+    if (!/^09\d{9}$/.test(phone)) {
+      throw new BadRequestException('شماره موبایل معتبر نیست');
     }
-    const patient = await this.prisma.clinicPatient.findFirst({
-      where: { workspaceId: profile.workspaceId, nationalId },
+    const patients = await this.prisma.clinicPatient.findMany({
+      where: { workspaceId: profile.workspaceId, phone },
       include: {
         appointments: { orderBy: { scheduledAt: 'desc' }, take: 100 },
       },
+      orderBy: { createdAt: 'asc' },
     });
-    if (!patient) {
+    if (!patients.length) {
       throw new NotFoundException(
-        'بیماری با این کد ملی در این کلینیک ثبت نشده است.',
+        'بیماری با این شماره موبایل در این کلینیک ثبت نشده است.',
       );
     }
     const now = Date.now();
-    const upcoming = patient.appointments
-      .filter(
-        (item) =>
-          item.status === 'SCHEDULED' &&
-          new Date(item.scheduledAt).getTime() >= now,
-      )
-      .sort(
-        (a, b) =>
-          new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime(),
-      )
-      .map((item) => this.publicAppointment(item));
-    const history = patient.appointments
-      .filter(
-        (item) =>
-          item.status !== 'SCHEDULED' ||
-          new Date(item.scheduledAt).getTime() < now,
-      )
-      .slice(0, 20)
-      .map((item) => this.publicAppointment(item));
+    const records = patients.map((patient) => {
+      const upcoming = patient.appointments
+        .filter(
+          (item) =>
+            item.status === 'SCHEDULED' &&
+            new Date(item.scheduledAt).getTime() >= now,
+        )
+        .sort(
+          (a, b) =>
+            new Date(a.scheduledAt).getTime() -
+            new Date(b.scheduledAt).getTime(),
+        )
+        .map((item) => this.publicAppointment(item));
+      const history = patient.appointments
+        .filter(
+          (item) =>
+            item.status !== 'SCHEDULED' ||
+            new Date(item.scheduledAt).getTime() < now,
+        )
+        .slice(0, 20)
+        .map((item) => this.publicAppointment(item));
+      return {
+        patient: {
+          fullName: patient.fullName,
+          fileNumber: patient.fileNumber,
+        },
+        next: upcoming[0] ?? null,
+        upcoming: upcoming.slice(0, 5),
+        history,
+      };
+    });
     return {
       clinic: {
         name: profile.displayName || profile.workspace.name,
         address: profile.address,
         phone: profile.phone,
       },
-      patient: {
-        fullName: patient.fullName,
-        fileNumber: patient.fileNumber,
-      },
-      next: upcoming[0] ?? null,
-      upcoming: upcoming.slice(0, 5),
-      history,
+      patients: records,
     };
   }
 

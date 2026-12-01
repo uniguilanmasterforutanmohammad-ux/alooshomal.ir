@@ -1409,6 +1409,10 @@ export interface PublicClinicInfo {
 }
 
 export interface PublicClinicLookupResult extends PublicClinicInfo {
+  patients: PublicClinicPatientRecord[];
+}
+
+export interface PublicClinicPatientRecord {
   patient: { fullName: string; fileNumber: string | null };
   next: PublicClinicAppointment | null;
   upcoming: PublicClinicAppointment[];

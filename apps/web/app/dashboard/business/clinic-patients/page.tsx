@@ -201,8 +201,8 @@ export default function ClinicPatientsPage() {
               <QrCode className="size-4" aria-hidden /> QR اختصاصی کلینیک
             </h2>
             <p className="text-xs text-muted">
-              بیمار این QR را اسکن می‌کند، کد ملی خود را وارد می‌کند و نوبت‌ها و
-              موارد مورد نیاز را می‌بیند.
+              بیمار این QR را اسکن می‌کند، شماره موبایل خود را وارد می‌کند و
+              نوبت‌ها و موارد مورد نیاز را می‌بیند.
             </p>
             <p className="break-all text-[11px] text-muted" dir="ltr">
               {profile.link}

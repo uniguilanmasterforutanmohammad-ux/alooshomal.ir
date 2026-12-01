@@ -1175,7 +1175,7 @@ PY
 | `POST` | `/public/clinic/patient/:token/confirm` | (عمومی) تأیید حضور بیمار در نوبت بعدی (یا `appointmentId` مشخص). |
 | `POST` | `/public/clinic/patient/:token/notes` | (عمومی) ثبت یادداشت/سؤال بیمار برای منشی. |
 | `GET` | `/public/clinic/:token` | (عمومی) اطلاعات کلینیک پس از اسکن QR اختصاصی. |
-| `POST` | `/public/clinic/:token/lookup` | (عمومی) جستجوی بیمار با `nationalId` و مشاهده‌ی نوبت‌ها و موارد مورد نیاز. |
+| `POST` | `/public/clinic/:token/lookup` | (عمومی) جستجوی پرونده با **شماره موبایل** بیمار (`phone`) و مشاهده‌ی نوبت‌ها و موارد مورد نیاز؛ چون یک خانواده ممکن است یک شماره داشته باشد، همه‌ی پرونده‌های منطبق برگردانده می‌شوند (`patients[]`). |
 
 وضعیت نوبت: `SCHEDULED` | `ATTENDED` | `NO_SHOW` | `CANCELLED`. صفحه‌ی عمومی
 فقط با توکن تصادفی هر بیمار (`accessToken`) یا QR اختصاصی کلینیک باز می‌شود و

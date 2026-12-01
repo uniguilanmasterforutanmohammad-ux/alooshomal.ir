@@ -193,8 +193,11 @@ export class InquireClinicPatientDto {
 }
 
 export class PublicClinicLookupDto {
-  @ApiProperty({ example: '0012345678', description: 'کد ملی ۱۰ رقمی' })
+  @ApiProperty({
+    example: '09121234567',
+    description: 'شماره موبایل بیمار (شناسه‌ی ارتباط پرونده با بیمار)',
+  })
   @IsString()
-  @Matches(/^\d{10}$/, { message: 'کد ملی باید دقیقاً ۱۰ رقم باشد' })
-  nationalId!: string;
+  @Matches(/^[0-9+\- ]{10,15}$/, { message: 'شماره موبایل معتبر نیست' })
+  phone!: string;
 }
