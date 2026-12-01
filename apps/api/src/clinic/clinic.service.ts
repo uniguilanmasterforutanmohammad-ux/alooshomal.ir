@@ -1,17 +1,29 @@
 import {
+  BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma, WalletEntryKind } from '@prisma/client';
 import { randomUUID } from 'crypto';
+import * as QRCode from 'qrcode';
 
 import { BusinessModulesService } from '../business-modules/business-modules.service';
+import { appUrl } from '../common/app-url';
+import { jalaliToDate } from '../common/jalali';
+import { isValidNationalCode } from '../common/national-code';
+import { FINANCE_SOURCE_TYPES } from '../finance/finance.constants';
+import { FinanceService } from '../finance/finance.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { WalletService } from '../wallet/wallet.service';
+import { ZohalService } from '../zohal/zohal.service';
 import {
   ConfirmClinicVisitDto,
   CreateClinicAppointmentDto,
   CreateClinicPatientDto,
+  InquireClinicPatientDto,
   PatientClinicNoteDto,
+  PublicClinicLookupDto,
   RecordClinicAttendanceDto,
   UpdateClinicAppointmentDto,
   UpdateClinicPatientDto,
@@ -23,10 +35,52 @@ export class ClinicService {
     private readonly prisma: PrismaService,
     private readonly modules: BusinessModulesService,
     private readonly settings: SettingsService,
+    private readonly zohal: ZohalService,
+    private readonly wallet: WalletService,
+    private readonly finance: FinanceService,
   ) {}
 
   private workspaceId(userId: string): Promise<string> {
     return this.modules.getWorkspaceId(userId);
+  }
+
+  private normalizeDigits(value: string): string {
+    return value
+      .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+      .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+      .replace(/\D/g, '');
+  }
+
+  private parseJalaliBirthDate(value: string): Date {
+    const [year, month, day] = value.split('/').map(Number);
+    const date = jalaliToDate(year, month, day);
+    if (!date) throw new BadRequestException('تاریخ تولد معتبر نیست');
+    return date;
+  }
+
+  /** Only the fields a patient may see; never the internal secretary note. */
+  private publicAppointment(row: {
+    id: string;
+    scheduledAt: Date;
+    status: string;
+    visitType: string | null;
+    doctorName: string | null;
+    location: string | null;
+    requiredItems: string | null;
+    patientNote: string | null;
+    patientConfirmedAt: Date | null;
+  }) {
+    return {
+      id: row.id,
+      scheduledAt: row.scheduledAt,
+      status: row.status,
+      visitType: row.visitType,
+      doctorName: row.doctorName,
+      location: row.location,
+      requiredItems: row.requiredItems,
+      patientNote: row.patientNote,
+      patientConfirmedAt: row.patientConfirmedAt,
+    };
   }
 
   private async patient(workspaceId: string, id: string) {
@@ -88,6 +142,169 @@ export class ClinicService {
         notes: dto.notes?.trim() || null,
       },
     });
+  }
+
+  /**
+   * Paid identity inquiry for a new clinic patient: national code + Jalali
+   * birth date are sent to Zohal, the full name/father name are stored on a
+   * new patient row, and the inquiry price is charged to the clinic wallet
+   * (with a matching finance invoice). Mobile is intentionally left empty so
+   * the secretary enters it after a successful inquiry.
+   */
+  async inquireAndCreatePatient(
+    userId: string,
+    dto: InquireClinicPatientDto,
+  ) {
+    await this.settings.assertFeatureEnabled('featureClinicPatients');
+    const workspaceId = await this.workspaceId(userId);
+    const nationalId = this.normalizeDigits(dto.nationalId);
+    if (!isValidNationalCode(nationalId)) {
+      throw new BadRequestException('کد ملی معتبر نیست');
+    }
+    const birthDate = this.parseJalaliBirthDate(dto.birthDate);
+
+    const existing = await this.prisma.clinicPatient.findFirst({
+      where: { workspaceId, nationalId },
+    });
+    if (existing) {
+      return {
+        patient: existing,
+        alreadyExists: true,
+        charged: 0,
+        inquiry: null,
+      };
+    }
+
+    if (!(await this.zohal.identityInquiryAvailable())) {
+      throw new BadRequestException(
+        'استعلام خودکار هویت در دسترس نیست؛ بیمار را دستی ثبت کنید.',
+      );
+    }
+
+    const inquiry = await this.zohal.inquiryIdentity(nationalId, dto.birthDate, {
+      userId,
+    });
+    const matched = Boolean(inquiry.ok && inquiry.data?.matched);
+    const firstName = inquiry.data?.first_name?.trim() ?? '';
+    const lastName = inquiry.data?.last_name?.trim() ?? '';
+    const fatherName = inquiry.data?.father_name?.trim() || null;
+
+    const log = await this.prisma.clinicIdentityInquiry.create({
+      data: {
+        workspaceId,
+        userId,
+        nationalId,
+        birthDateJalali: dto.birthDate,
+        status: matched ? 'SUCCESS' : 'FAILED',
+        firstName: firstName || null,
+        lastName: lastName || null,
+        fatherName,
+        message: inquiry.message ?? null,
+        raw: inquiry.data
+          ? (inquiry.data as unknown as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
+      },
+    });
+
+    const price = await this.zohal.getServicePrice(
+      'national_identity_inquiry',
+    );
+    let charged = 0;
+    if (inquiry.httpStatus !== null) {
+      charged = await this.wallet.charge({
+        userId,
+        kind: WalletEntryKind.IDENTITY_INQUIRY,
+        amount: price,
+        title: 'استعلام هویت بیمار (کلینیک)',
+        sourceType: 'CLINIC',
+        sourceId: log.id,
+        idempotencyKey: `clinic:identity:${log.id}`,
+      });
+    }
+    if (charged > 0) {
+      try {
+        await this.finance.recordSale({
+          sourceType: FINANCE_SOURCE_TYPES.CLINIC_IDENTITY_INQUIRY,
+          sourceId: log.id,
+          title: 'استعلام هویت بیمار (کلینیک)',
+          amount: charged,
+          userId,
+          customerName: [firstName, lastName].filter(Boolean).join(' ') || null,
+          customerNationalCode: nationalId,
+          metadata: {
+            workspaceId,
+            status: matched ? 'SUCCESS' : 'FAILED',
+            birthDate: dto.birthDate,
+          },
+        });
+      } catch {
+        // The backfill pass repairs a missing invoice; the inquiry must not fail.
+      }
+    }
+    await this.prisma.clinicIdentityInquiry.update({
+      where: { id: log.id },
+      data: { amount: charged },
+    });
+
+    if (!inquiry.ok) {
+      throw new BadRequestException(
+        inquiry.message || 'استعلام هویت انجام نشد؛ لطفاً دوباره تلاش کنید.',
+      );
+    }
+    if (!inquiry.data?.matched) {
+      throw new BadRequestException(
+        'اطلاعات هویتی با این کد ملی و تاریخ تولد تطبیق نداشت؛ تاریخ تولد را بررسی کنید.',
+      );
+    }
+    if (!firstName || !lastName) {
+      throw new BadRequestException(
+        'نام و نام خانوادگی از استعلام هویت دریافت نشد.',
+      );
+    }
+
+    let patient;
+    try {
+      patient = await this.prisma.clinicPatient.create({
+        data: {
+          workspaceId,
+          fullName: `${firstName} ${lastName}`,
+          fatherName,
+          nationalId,
+          birthDate,
+          identityVerifiedAt: new Date(),
+          identityInquiryData:
+            inquiry.data as unknown as Prisma.InputJsonValue,
+          identityInquiryId: log.id,
+        },
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') {
+        const row = await this.prisma.clinicPatient.findFirst({
+          where: { workspaceId, nationalId },
+        });
+        if (row) {
+          return {
+            patient: row,
+            alreadyExists: true,
+            charged,
+            inquiry: { id: log.id, status: 'SUCCESS' },
+          };
+        }
+      }
+      throw error;
+    }
+
+    await this.prisma.clinicIdentityInquiry.update({
+      where: { id: log.id },
+      data: { patientId: patient.id },
+    });
+
+    return {
+      patient,
+      alreadyExists: false,
+      charged,
+      inquiry: { id: log.id, status: 'SUCCESS' },
+    };
   }
 
   async getPatient(userId: string, id: string) {
@@ -301,6 +518,114 @@ export class ClinicService {
   }
 
   // -------------------------------------------------------------------------
+  //  Clinic QR + public national-code lookup
+  // -------------------------------------------------------------------------
+
+  /** The clinic's dedicated QR/link; the token is created on first request. */
+  async getClinicProfile(userId: string) {
+    const workspace = await this.modules.ensureWorkspace(userId);
+    let profile = await this.prisma.clinicProfile.findUnique({
+      where: { workspaceId: workspace.id },
+    });
+    if (!profile) {
+      profile = await this.prisma.clinicProfile.create({
+        data: { workspaceId: workspace.id, publicToken: randomUUID() },
+      });
+    }
+    const link = `${appUrl().replace(/\/$/, '')}/clinic/${profile.publicToken}`;
+    const qr = await QRCode.toDataURL(link, {
+      errorCorrectionLevel: 'M',
+      margin: 1,
+      width: 512,
+    });
+    return {
+      ...profile,
+      clinicName: workspace.name,
+      link,
+      qr,
+    };
+  }
+
+  private async clinicProfileByToken(token: string) {
+    await this.settings.assertFeatureEnabled('featureClinicPatients');
+    await this.settings.assertFeatureEnabled('featureClinicAppointments');
+    const profile = await this.prisma.clinicProfile.findUnique({
+      where: { publicToken: token },
+      include: { workspace: { select: { name: true } } },
+    });
+    if (!profile) {
+      throw new NotFoundException('این QR معتبر نیست یا منقضی شده است.');
+    }
+    return profile;
+  }
+
+  /** Public clinic landing data (shown after scanning the QR). */
+  async publicClinic(token: string) {
+    const profile = await this.clinicProfileByToken(token);
+    return {
+      clinic: {
+        name: profile.displayName || profile.workspace.name,
+        address: profile.address,
+        phone: profile.phone,
+      },
+    };
+  }
+
+  /** A patient enters their national code to see their visits in this clinic. */
+  async publicLookup(token: string, dto: PublicClinicLookupDto) {
+    const profile = await this.clinicProfileByToken(token);
+    const nationalId = this.normalizeDigits(dto.nationalId);
+    if (!isValidNationalCode(nationalId)) {
+      throw new BadRequestException('کد ملی معتبر نیست');
+    }
+    const patient = await this.prisma.clinicPatient.findFirst({
+      where: { workspaceId: profile.workspaceId, nationalId },
+      include: {
+        appointments: { orderBy: { scheduledAt: 'desc' }, take: 100 },
+      },
+    });
+    if (!patient) {
+      throw new NotFoundException(
+        'بیماری با این کد ملی در این کلینیک ثبت نشده است.',
+      );
+    }
+    const now = Date.now();
+    const upcoming = patient.appointments
+      .filter(
+        (item) =>
+          item.status === 'SCHEDULED' &&
+          new Date(item.scheduledAt).getTime() >= now,
+      )
+      .sort(
+        (a, b) =>
+          new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime(),
+      )
+      .map((item) => this.publicAppointment(item));
+    const history = patient.appointments
+      .filter(
+        (item) =>
+          item.status !== 'SCHEDULED' ||
+          new Date(item.scheduledAt).getTime() < now,
+      )
+      .slice(0, 20)
+      .map((item) => this.publicAppointment(item));
+    return {
+      clinic: {
+        name: profile.displayName || profile.workspace.name,
+        address: profile.address,
+        phone: profile.phone,
+      },
+      patient: {
+        fullName: patient.fullName,
+        fileNumber: patient.fileNumber,
+      },
+      next: upcoming[0] ?? null,
+      upcoming: upcoming.slice(0, 5),
+      history,
+    };
+  }
+
+  // -------------------------------------------------------------------------
   //  Public patient page (token based)
   // -------------------------------------------------------------------------
 
@@ -361,9 +686,9 @@ export class ClinicService {
         fileNumber: patient.fileNumber,
         phone: patient.phone,
       },
-      next: upcoming[0] ?? null,
-      upcoming: upcoming.slice(0, 5),
-      history,
+      next: upcoming[0] ? this.publicAppointment(upcoming[0]) : null,
+      upcoming: upcoming.slice(0, 5).map((item) => this.publicAppointment(item)),
+      history: history.map((item) => this.publicAppointment(item)),
     };
   }
 

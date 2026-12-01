@@ -681,6 +681,7 @@ export class FinanceService implements OnModuleInit {
       retailOrders,
       aiImports,
       accommodationAiImports,
+      clinicInquiries,
     ] =
       await Promise.all([
       this.prisma.subscriptionPayment.findMany({
@@ -722,6 +723,9 @@ export class FinanceService implements OnModuleInit {
       }),
       this.prisma.accommodationAiImport.findMany({
         where: { cost: { gt: 0 } },
+      }),
+      this.prisma.clinicIdentityInquiry.findMany({
+        where: { amount: { gt: 0 } },
       }),
     ]);
 
@@ -914,6 +918,29 @@ export class FinanceService implements OnModuleInit {
           workspaceId: aiImport.workspaceId,
           model: aiImport.model,
           totalTokens: aiImport.totalTokens,
+        },
+      });
+    }
+
+    for (const inquiry of clinicInquiries) {
+      const name = [inquiry.firstName, inquiry.lastName]
+        .filter(Boolean)
+        .join(' ');
+      await ensure({
+        sourceType: FINANCE_SOURCE_TYPES.CLINIC_IDENTITY_INQUIRY,
+        sourceId: inquiry.id,
+        title: 'استعلام هویت بیمار (کلینیک)',
+        amount: inquiry.amount,
+        issuedAt: inquiry.createdAt,
+        paidAt: inquiry.createdAt,
+        userId: inquiry.userId,
+        customerName: name || null,
+        customerNationalCode: inquiry.nationalId,
+        metadata: {
+          workspaceId: inquiry.workspaceId,
+          patientId: inquiry.patientId,
+          status: inquiry.status,
+          birthDate: inquiry.birthDateJalali,
         },
       });
     }

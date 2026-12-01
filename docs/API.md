@@ -1164,18 +1164,26 @@ PY
 | متد | مسیر | توضیح |
 | --- | --- | --- |
 | `GET/POST` | `/clinic-patients` | فهرست (جستجو با `q`، فیلتر `status`)/ثبت پرونده‌ی بیمار. |
+| `POST` | `/clinic-patients/inquire` | استعلام هویت با `nationalId` + تاریخ تولد شمسی (`birthDate` = `YYYY/MM/DD`)؛ ثبت خودکار بیمار، کسر هزینه از کیف پول کلینیک و صدور فاکتور. |
 | `GET/PATCH/DELETE` | `/clinic-patients/:id` | جزئیات (همه‌ی نوبت‌ها)/ویرایش/حذف بیمار. |
 | `POST` | `/clinic-patients/:id/access-token` | ساخت/بازگرداندن توکن صفحه‌ی عمومی بیمار (`/visit/<token>`). |
+| `GET` | `/clinic-profile` | لینک و QR اختصاصی کلینیک (`/clinic/<publicToken>`)؛ توکن در اولین درخواست ساخته می‌شود. |
 | `GET/POST` | `/clinic-appointments` | فهرست (بازه‌ی `from`/`to`، `status`، `patientId`، `q`)/ثبت نوبت و تاریخ مراجعه. |
 | `PATCH/DELETE` | `/clinic-appointments/:id` | ویرایش تاریخ، موارد مورد نیاز، یادداشت و وضعیت/حذف نوبت. |
 | `POST` | `/clinic-appointments/:id/attendance` | ثبت حضور/عدم‌حضور (`ATTENDED` \| `NO_SHOW` \| `CANCELLED`). |
 | `GET` | `/public/clinic/patient/:token` | (عمومی) نوبت بعدی، نوبت‌های آینده، سابقه و موارد مورد نیاز. |
 | `POST` | `/public/clinic/patient/:token/confirm` | (عمومی) تأیید حضور بیمار در نوبت بعدی (یا `appointmentId` مشخص). |
 | `POST` | `/public/clinic/patient/:token/notes` | (عمومی) ثبت یادداشت/سؤال بیمار برای منشی. |
+| `GET` | `/public/clinic/:token` | (عمومی) اطلاعات کلینیک پس از اسکن QR اختصاصی. |
+| `POST` | `/public/clinic/:token/lookup` | (عمومی) جستجوی بیمار با `nationalId` و مشاهده‌ی نوبت‌ها و موارد مورد نیاز. |
 
 وضعیت نوبت: `SCHEDULED` | `ATTENDED` | `NO_SHOW` | `CANCELLED`. صفحه‌ی عمومی
-فقط با توکن تصادفی هر بیمار (`accessToken`) باز می‌شود و یادداشت داخلی منشی
-(`secretaryNote`) را نمایش نمی‌دهد. ماژول‌ها با سوئیچ‌های
+فقط با توکن تصادفی هر بیمار (`accessToken`) یا QR اختصاصی کلینیک باز می‌شود و
+یادداشت داخلی منشی (`secretaryNote`) را نمایش نمی‌دهد. استعلام هویت از
+`national_identity_inquiry` زحل استفاده می‌کند، هزینه‌ی آن با
+`WalletEntryKind.IDENTITY_INQUIRY` در کیف پول مالک کلینیک ثبت و فاکتور آن با
+`sourceType=CLINIC_IDENTITY_INQUIRY_PAYMENT` صادر می‌شود (و در `backfill` هم
+بازسازی می‌شود). ماژول‌ها با سوئیچ‌های
 `featureClinicPatients` و `featureClinicAppointments` کنترل می‌شوند و بسته‌ی
 «درمان و کلینیک» (`healthcare`) در کاتالوگ مدیریت‌ها ثبت شده است.
 

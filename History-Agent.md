@@ -20,7 +20,61 @@
 > می‌کند و منبع یکتای آن `apps/web/lib/version.ts` است (نمایش در فوتر پنل کاربری و
 > صفحات عمومی). ایجنت پس از اتمام و تست هر تغییر، به‌طور خودکار و بر اساس حجم درخواست
 > نسخه را بالا می‌برد: تغییرات بزرگ/شکستن‌ساز → `MAJOR`، قابلیت جدید → `MINOR`،
-> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.6.1**.
+> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.7.0**.
+
+## ۱۴۰۵/۰۹/۱۰ — ماژول پرونده‌ی بیماران کلینیک: استعلام هویتی پولی، ثبت موبایل و QR اختصاصی — نسخه `v5.7.0`
+
+**هدف:** تکمیل ماژول پرونده‌ی بیماران در پنل کلینیک درمانی: ثبت بیمار با
+استعلام هویت (کد ملی + تاریخ تولد شمسی) و کسر هزینه از کیف پول کلینیک، ثبت
+دستی موبایل پس از استعلام موفق، و ارائه‌ی یک QR/لینک اختصاصی برای هر کلینیک
+تا بیمار با اسکن آن و وارد کردن کد ملی، نوبت‌ها و موارد مورد نیاز را ببیند.
+
+**تغییرات:**
+- `apps/api/prisma/schema.prisma`: افزودن `fatherName`/`identityVerifiedAt`/
+  `identityInquiryData`/`identityInquiryId` به `ClinicPatient` و یکتایی
+  `[workspaceId, nationalId]`؛ مدل‌های تازه‌ی `ClinicProfile` (توکن عمومی QR) و
+  `ClinicIdentityInquiry` (لاگ استعلام با مبلغ و وضعیت) و روابط آن‌ها.
+- `apps/api/src/clinic/clinic.service.ts`: `inquireAndCreatePatient()` (اعتبارسنجی
+  کد ملی، استعلام از Zohal، ثبت لاگ، کسر از کیف پول فقط در پاسخ واقعی HTTP،
+  صدور فاکتور، ساخت بیمار با نام/نام پدر استعلام‌شده)، `getClinicProfile()`
+  (توکن و QR با `qrcode`)، `publicClinic()`/`publicLookup()` و حذف
+  `secretaryNote` از همه‌ی خروجی‌های عمومی.
+- `apps/api/src/clinic/dto/clinic.dto.ts`: `InquireClinicPatientDto` و
+  `PublicClinicLookupDto`.
+- `apps/api/src/clinic/clinic-patients.controller.ts`: مسیر `POST /clinic-patients/inquire`.
+- `apps/api/src/clinic/clinic-profile.controller.ts` (جدید): `GET /clinic-profile`.
+- `apps/api/src/clinic/public-clinic.controller.ts`: `GET /public/clinic/:token` و
+  `POST /public/clinic/:token/lookup`.
+- `apps/api/src/clinic/clinic.module.ts`: واردکردن `ZohalModule`/`WalletModule`/
+  `FinanceModule` و ثبت کنترلر پروفایل.
+- `apps/api/src/finance/finance.constants.ts` و `finance.service.ts`: منبع
+  `CLINIC_IDENTITY_INQUIRY`، برچسب فارسی و پشتیبانی در `backfill()`.
+- `apps/api/src/settings/settings.constants.ts`: افزودن `/clinic` به
+  `publicSection.routes` ماژول نوبت‌ها.
+- `apps/web/lib/api/types/business-modules.ts`: انواع `ClinicProfileInfo`،
+  `PublicClinicInfo`، `PublicClinicLookupResult`، `PublicClinicAppointment`.
+- `apps/web/components/clinic/PublicAppointmentCard.tsx` (جدید): کارت مشترک نوبت عمومی.
+- `apps/web/app/clinic/[token]/page.tsx` و `ClinicLookupPanel.tsx` (جدید): صفحه‌ی
+  عمومی QR با فرم کد ملی و نمایش نوبت بعدی/بعدی‌ها/سابقه.
+- `apps/web/app/dashboard/business/clinic-patients/page.tsx`: کارت QR/لینک، فرم
+  استعلام (کد ملی + تاریخ تولد شمسی)، فرم ثبت موبایل پس از استعلام، برچسب
+  «هویت استعلام‌شده» و حفظ فرم ثبت دستی.
+- `apps/web/app/visit/[token]/VisitPanel.tsx`: استفاده از کارت مشترک.
+- `docs/API.md`: مستندسازی مسیرهای تازه و یادداشت کیف پول/فاکتور.
+
+**تأیید/تست:**
+- `./node_modules/.bin/tsc --noEmit --incremental false` در `apps/api` بدون خطا.
+- `./node_modules/.bin/tsc --noEmit` در `apps/web` بدون خطا.
+- `python3 scripts/check_api_docs.py` → ۹۰ کنترلر / ۷۹۴ مسیر، همه مستند (exit 0).
+- `python3 scripts/sync_install.py` و سپس `--check` بدون تغییر معلق (exit 0).
+- تست API زنده: `GET /clinic-profile` (توکن/QR)، `POST /clinic-patients/inquire`
+  با کد ملی `0012345679` و تاریخ `1370/01/01`، `PATCH` موبایل، ساخت نوبت،
+  `GET /public/clinic/:token` و `POST /public/clinic/:token/lookup` (نوبت بعدی با
+  `requiredItems`، بدون افشای `secretaryNote`).
+- بررسی مرورگر headless (Chrome/CDP): `/dashboard/business/clinic-patients` و
+  `/clinic/<token>` بدون خطای کنسول و با رندر صحیح فرم‌ها/کارت QR.
+- داده‌های تست (بیمار، نوبت، استعلام، پروفایل و ردیف‌های فعال‌سازی `test-clinic-*`)
+  پس از تست پاک شدند.
 
 ## ۱۴۰۵/۰۹/۱۰ — رفع خطای کلید تکراری دوره‌های بسته‌ی مدیریت در پنل ادمین — نسخه `v5.6.1`
 

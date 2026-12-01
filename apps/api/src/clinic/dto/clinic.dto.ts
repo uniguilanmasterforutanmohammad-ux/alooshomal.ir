@@ -6,6 +6,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -172,4 +173,28 @@ export class PatientClinicNoteDto {
   @MinLength(1)
   @MaxLength(1000)
   note!: string;
+}
+
+export class InquireClinicPatientDto {
+  @ApiProperty({ example: '0012345678', description: 'کد ملی ۱۰ رقمی' })
+  @IsString()
+  @Matches(/^\d{10}$/, { message: 'کد ملی باید دقیقاً ۱۰ رقم باشد' })
+  nationalId!: string;
+
+  @ApiProperty({
+    example: '1370/01/01',
+    description: 'تاریخ تولد شمسی به شکل YYYY/MM/DD',
+  })
+  @IsString()
+  @Matches(/^\d{4}\/\d{1,2}\/\d{1,2}$/, {
+    message: 'تاریخ تولد باید شمسی و به شکل YYYY/MM/DD باشد',
+  })
+  birthDate!: string;
+}
+
+export class PublicClinicLookupDto {
+  @ApiProperty({ example: '0012345678', description: 'کد ملی ۱۰ رقمی' })
+  @IsString()
+  @Matches(/^\d{10}$/, { message: 'کد ملی باید دقیقاً ۱۰ رقم باشد' })
+  nationalId!: string;
 }

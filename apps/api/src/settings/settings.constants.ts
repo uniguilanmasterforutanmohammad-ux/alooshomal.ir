@@ -790,7 +790,10 @@ export const FEATURE_FLAGS: FeatureFlag[] = [
       'ثبت تاریخ مراجعه‌ی بعدی، موارد مورد نیاز، حضور/عدم‌حضور و صفحه‌ی عمومی بیمار. خاموش‌کردن «نمایش» صفحه‌ی عمومی بیمار را هم متوقف می‌کند.',
     group: 'پنل کسب‌وکار',
     default: true,
-    publicSection: { name: 'صفحه‌ی مراجعه‌ی بیمار', routes: ['/visit'] },
+    publicSection: {
+      name: 'صفحه‌ی مراجعه‌ی بیمار',
+      routes: ['/visit', '/clinic'],
+    },
   },
 ];
 

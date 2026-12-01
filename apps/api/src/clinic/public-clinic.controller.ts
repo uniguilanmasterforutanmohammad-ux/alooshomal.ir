@@ -6,12 +6,29 @@ import { ClinicService } from './clinic.service';
 import {
   ConfirmClinicVisitDto,
   PatientClinicNoteDto,
+  PublicClinicLookupDto,
 } from './dto/clinic.dto';
 
 @ApiTags('clinic')
 @Controller('public/clinic')
 export class PublicClinicController {
   constructor(private readonly clinic: ClinicService) {}
+
+  @Public()
+  @Get(':token')
+  @ApiOperation({ summary: '(عمومی) اطلاعات کلینیک پس از اسکن QR' })
+  info(@Param('token') token: string) {
+    return this.clinic.publicClinic(token);
+  }
+
+  @Public()
+  @Post(':token/lookup')
+  @ApiOperation({
+    summary: '(عمومی) جستجوی بیمار با کد ملی و مشاهده‌ی نوبت‌ها و موارد مورد نیاز',
+  })
+  lookup(@Param('token') token: string, @Body() dto: PublicClinicLookupDto) {
+    return this.clinic.publicLookup(token, dto);
+  }
 
   @Public()
   @Get('patient/:token')

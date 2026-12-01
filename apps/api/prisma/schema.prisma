@@ -2173,6 +2173,8 @@ model BusinessWorkspace {
   eduWaitlist     EduWaitlist[]
   clinicPatients  ClinicPatient[]
   clinicAppointments ClinicAppointment[]
+  clinicInquiries ClinicIdentityInquiry[]
+  clinicProfile   ClinicProfile?
   cardAccount     CardToCardAccount?
   cardPayments    CardToCardPayment[]
   smsDevices      SmsGatewayDevice[]
@@ -3715,6 +3717,7 @@ model ClinicPatient {
   id          String    @id @default(cuid())
   workspaceId String
   fullName    String
+  fatherName  String?
   phone       String?
   nationalId  String?
   birthDate   DateTime?
@@ -3725,14 +3728,22 @@ model ClinicPatient {
   status      String    @default("ACTIVE")
   /// Opaque token for the public patient page (`/visit/<token>`).
   accessToken String?   @unique
+  /// Set when the patient's identity was verified through the paid inquiry.
+  identityVerifiedAt DateTime?
+  /// Raw upstream identity payload, kept for audit.
+  identityInquiryData Json?
+  /// The `ClinicIdentityInquiry` row that created/verified this patient.
+  identityInquiryId String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   workspace    BusinessWorkspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   appointments ClinicAppointment[]
+  inquiries    ClinicIdentityInquiry[]
 
   @@index([workspaceId, status])
   @@index([workspaceId, fullName])
+  @@unique([workspaceId, nationalId])
   @@map("clinic_patients")
 }
 
@@ -3768,6 +3779,52 @@ model ClinicAppointment {
   @@index([workspaceId, scheduledAt])
   @@index([patientId, scheduledAt])
   @@map("clinic_appointments")
+}
+
+/// Public identity of one clinic: the QR code points at `/clinic/<publicToken>`
+/// where a patient enters their national code and sees their visits.
+model ClinicProfile {
+  id          String   @id @default(cuid())
+  workspaceId String   @unique
+  publicToken String   @unique
+  displayName String?
+  address     String?
+  phone       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace BusinessWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("clinic_profiles")
+}
+
+/// One paid identity inquiry for a clinic patient. The wallet charge and the
+/// finance invoice both use this row's id as their stable source id.
+model ClinicIdentityInquiry {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  userId          String?
+  patientId       String?
+  nationalId      String
+  /// Jalali birth date exactly as sent to Zohal (`YYYY/MM/DD`).
+  birthDateJalali String
+  /// SUCCESS | FAILED
+  status          String   @default("FAILED")
+  firstName       String?
+  lastName        String?
+  fatherName      String?
+  message         String?
+  /// Toman charged to the clinic wallet for this attempt.
+  amount          Int      @default(0)
+  raw             Json?
+  createdAt       DateTime @default(now())
+
+  workspace BusinessWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  patient   ClinicPatient?    @relation(fields: [patientId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([nationalId])
+  @@map("clinic_identity_inquiries")
 }
 
 // ---------------------------------------------------------------------------

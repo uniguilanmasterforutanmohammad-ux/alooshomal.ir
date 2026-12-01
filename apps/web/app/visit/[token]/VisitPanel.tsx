@@ -1,79 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarClock, CheckCircle2, ClipboardList, MapPin, Stethoscope } from 'lucide-react';
+import { CheckCircle2, Stethoscope } from 'lucide-react';
 
-import { api, type ClinicAppointment, type PublicClinicPanel } from '@/lib/api';
+import { PublicAppointmentCard } from '@/components/clinic/PublicAppointmentCard';
+import { api, type PublicClinicPanel } from '@/lib/api';
 import { toast } from '@/lib/toast';
-import { cn } from '@/lib/utils';
 
 const field =
   'w-full rounded-lg border border-[var(--vintage-border)] bg-[var(--vintage-surface)] px-3 py-2 text-sm text-ink outline-none focus:border-brand';
-
-const STATUS_LABEL: Record<string, string> = {
-  SCHEDULED: 'در انتظار مراجعه',
-  ATTENDED: 'حاضر شد',
-  NO_SHOW: 'مراجعه نکرد',
-  CANCELLED: 'لغو شد',
-};
-
-const dateLabel = (value: string) =>
-  new Date(value).toLocaleString('fa-IR', {
-    dateStyle: 'full',
-    timeStyle: 'short',
-  });
-
-function AppointmentCard({
-  appointment,
-  highlighted = false,
-}: {
-  appointment: ClinicAppointment;
-  highlighted?: boolean;
-}) {
-  return (
-    <article
-      className={cn(
-        'indeed-panel flex flex-col gap-2 p-4',
-        highlighted && 'ring-2 ring-brand',
-      )}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-1 text-sm font-extrabold text-ink">
-          <CalendarClock className="size-4" aria-hidden />
-          {dateLabel(appointment.scheduledAt)}
-        </h3>
-        <span className="rounded-full bg-[var(--vintage-surface)] px-2 py-0.5 text-[10px] font-bold text-muted">
-          {STATUS_LABEL[appointment.status] ?? appointment.status}
-        </span>
-      </div>
-      <p className="text-xs text-muted">
-        {appointment.visitType ? `${appointment.visitType}` : 'مراجعه'}
-        {appointment.doctorName ? ` • ${appointment.doctorName}` : ''}
-      </p>
-      {appointment.location ? (
-        <p className="flex items-center gap-1 text-xs text-muted">
-          <MapPin className="size-3.5" aria-hidden /> {appointment.location}
-        </p>
-      ) : null}
-      {appointment.requiredItems ? (
-        <div className="rounded-lg bg-[var(--vintage-surface)] p-2 text-xs text-ink">
-          <p className="flex items-center gap-1 font-bold">
-            <ClipboardList className="size-3.5" aria-hidden /> موارد مورد نیاز
-          </p>
-          <p className="mt-1 whitespace-pre-line">{appointment.requiredItems}</p>
-        </div>
-      ) : null}
-      {appointment.patientConfirmedAt ? (
-        <p className="flex items-center gap-1 text-[11px] font-bold text-emerald-700">
-          <CheckCircle2 className="size-3.5" aria-hidden /> حضور تأیید شده است
-        </p>
-      ) : null}
-      {appointment.patientNote ? (
-        <p className="text-[11px] text-muted">یادداشت شما: {appointment.patientNote}</p>
-      ) : null}
-    </article>
-  );
-}
 
 export function VisitPanel({ token }: { token: string }) {
   const [data, setData] = useState<PublicClinicPanel | null>(null);
@@ -148,7 +83,7 @@ export function VisitPanel({ token }: { token: string }) {
       {data.next ? (
         <section className="flex flex-col gap-3">
           <h2 className="text-sm font-extrabold text-ink">مراجعه‌ی بعدی شما</h2>
-          <AppointmentCard appointment={data.next} highlighted />
+          <PublicAppointmentCard appointment={data.next} highlighted />
           <div className="indeed-panel flex flex-col gap-2 p-4">
             <textarea
               className={field}
@@ -188,7 +123,7 @@ export function VisitPanel({ token }: { token: string }) {
         <section className="flex flex-col gap-2">
           <h2 className="text-sm font-extrabold text-ink">نوبت‌های بعدی</h2>
           {otherUpcoming.map((appointment) => (
-            <AppointmentCard key={appointment.id} appointment={appointment} />
+            <PublicAppointmentCard key={appointment.id} appointment={appointment} />
           ))}
         </section>
       ) : null}
@@ -197,7 +132,7 @@ export function VisitPanel({ token }: { token: string }) {
         <section className="flex flex-col gap-2">
           <h2 className="text-sm font-extrabold text-ink">سابقه‌ی مراجعه</h2>
           {data.history.map((appointment) => (
-            <AppointmentCard key={appointment.id} appointment={appointment} />
+            <PublicAppointmentCard key={appointment.id} appointment={appointment} />
           ))}
         </section>
       ) : null}

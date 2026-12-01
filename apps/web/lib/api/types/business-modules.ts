@@ -1327,6 +1327,7 @@ export interface ClinicPatient {
   id: string;
   workspaceId: string;
   fullName: string;
+  fatherName: string | null;
   phone: string | null;
   nationalId: string | null;
   birthDate: string | null;
@@ -1334,6 +1335,7 @@ export interface ClinicPatient {
   notes: string | null;
   status: 'ACTIVE' | 'INACTIVE' | string;
   accessToken: string | null;
+  identityVerifiedAt: string | null;
   createdAt: string;
   updatedAt: string;
   _count?: { appointments: number };
@@ -1369,7 +1371,46 @@ export interface PublicClinicPanel {
     fileNumber: string | null;
     phone: string | null;
   };
-  next: ClinicAppointment | null;
-  upcoming: ClinicAppointment[];
-  history: ClinicAppointment[];
+  next: PublicClinicAppointment | null;
+  upcoming: PublicClinicAppointment[];
+  history: PublicClinicAppointment[];
+}
+
+export interface PublicClinicAppointment {
+  id: string;
+  scheduledAt: string;
+  status: string;
+  visitType: string | null;
+  doctorName: string | null;
+  location: string | null;
+  requiredItems: string | null;
+  patientNote: string | null;
+  patientConfirmedAt: string | null;
+}
+
+export interface ClinicProfileInfo {
+  id: string;
+  workspaceId: string;
+  publicToken: string;
+  displayName: string | null;
+  address: string | null;
+  phone: string | null;
+  clinicName: string;
+  link: string;
+  qr: string;
+}
+
+export interface PublicClinicInfo {
+  clinic: {
+    name: string;
+    address: string | null;
+    phone: string | null;
+  };
+}
+
+export interface PublicClinicLookupResult extends PublicClinicInfo {
+  patient: { fullName: string; fileNumber: string | null };
+  next: PublicClinicAppointment | null;
+  upcoming: PublicClinicAppointment[];
+  history: PublicClinicAppointment[];
 }

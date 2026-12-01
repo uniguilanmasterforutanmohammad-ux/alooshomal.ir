@@ -20,6 +20,7 @@ import {
 import { ClinicService } from './clinic.service';
 import {
   CreateClinicPatientDto,
+  InquireClinicPatientDto,
   UpdateClinicPatientDto,
 } from './dto/clinic.dto';
 
@@ -45,6 +46,18 @@ export class ClinicPatientsController {
   @ApiOperation({ summary: 'ثبت پرونده‌ی بیمار جدید' })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateClinicPatientDto) {
     return this.clinic.createPatient(user.id, dto);
+  }
+
+  @Post('inquire')
+  @ApiOperation({
+    summary:
+      'استعلام هویت بیمار با کد ملی و تاریخ تولد (کسر هزینه از کیف پول) و ثبت پرونده',
+  })
+  inquire(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: InquireClinicPatientDto,
+  ) {
+    return this.clinic.inquireAndCreatePatient(user.id, dto);
   }
 
   @Post(':id/access-token')
