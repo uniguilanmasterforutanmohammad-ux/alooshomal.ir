@@ -9,11 +9,13 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
 
 import { BusinessPanelNav } from '@/components/business/BusinessPanelNav';
+import { JalaliDatePicker } from '@/components/ui/JalaliDatePicker';
 import {
   api,
   type ClinicAppointment,
@@ -21,6 +23,7 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useBusinessWorkspace } from '@/lib/business-modules';
+import { todayIso } from '@/lib/jalali';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 
@@ -74,13 +77,41 @@ const dateLabel = (value: string) =>
 
 const emptyForm = {
   patientId: '',
-  scheduledAt: '',
+  date: '',
+  time: '09:00',
   visitType: 'ویزیت',
   doctorName: '',
   location: '',
   requiredItems: '',
   secretaryNote: '',
 };
+
+const nowTime = () => {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(
+    now.getMinutes(),
+  ).padStart(2, '0')}`;
+};
+
+/** Matches a patient against a free-text query (name, file no, national id, phone). */
+function matchesPatient(patient: ClinicPatient, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const fields = [
+    patient.fullName,
+    patient.fileNumber ?? '',
+    patient.nationalId ?? '',
+    patient.phone ?? '',
+  ];
+  if (fields.some((value) => value.toLowerCase().includes(q))) return true;
+  const digits = q.replace(/\D/g, '');
+  if (digits) {
+    return [patient.nationalId ?? '', patient.phone ?? ''].some((value) =>
+      value.replace(/\D/g, '').includes(digits),
+    );
+  }
+  return false;
+}
 
 export default function ClinicAppointmentsPage() {
   const router = useRouter();
@@ -95,6 +126,8 @@ export default function ClinicAppointmentsPage() {
   const [form, setForm] = useState(emptyForm);
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [patientSearch, setPatientSearch] = useState('');
+  const [patientListOpen, setPatientListOpen] = useState(false);
   const [editing, setEditing] = useState<{
     id: string;
     scheduledAt: string;
@@ -126,9 +159,16 @@ export default function ClinicAppointmentsPage() {
     if (enabled) void load();
   }, [hydrated, token, router, enabled, load]);
 
+  function openCreate() {
+    setForm({ ...emptyForm, date: todayIso(), time: nowTime() });
+    setPatientSearch('');
+    setPatientListOpen(false);
+    setCreateOpen(true);
+  }
+
   async function create(event: React.FormEvent) {
     event.preventDefault();
-    if (!form.patientId || !form.scheduledAt) {
+    if (!form.patientId || !form.date || !form.time) {
       toast.error('بیمار و تاریخ مراجعه را انتخاب کنید.');
       return;
     }
@@ -136,7 +176,7 @@ export default function ClinicAppointmentsPage() {
     try {
       await api.post('/clinic-appointments', {
         patientId: form.patientId,
-        scheduledAt: new Date(form.scheduledAt).toISOString(),
+        scheduledAt: new Date(`${form.date}T${form.time}`).toISOString(),
         visitType: form.visitType.trim() || undefined,
         doctorName: form.doctorName.trim() || undefined,
         location: form.location.trim() || undefined,
@@ -144,6 +184,7 @@ export default function ClinicAppointmentsPage() {
         secretaryNote: form.secretaryNote.trim() || undefined,
       });
       setForm(emptyForm);
+      setPatientSearch('');
       setCreateOpen(false);
       await load();
       toast.success('نوبت ثبت شد');
@@ -200,6 +241,12 @@ export default function ClinicAppointmentsPage() {
     }
   }
 
+  const filteredPatients = patients.filter((patient) =>
+    matchesPatient(patient, patientSearch),
+  );
+  const selectedPatient =
+    patients.find((patient) => patient.id === form.patientId) ?? null;
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -213,7 +260,7 @@ export default function ClinicAppointmentsPage() {
         <button
           type="button"
           className="indeed-btn indeed-btn-primary shrink-0"
-          onClick={() => setCreateOpen(true)}
+          onClick={openCreate}
         >
           <Plus className="size-4" aria-hidden /> ثبت نوبت
         </button>
@@ -440,34 +487,115 @@ export default function ClinicAppointmentsPage() {
               </button>
             </div>
             <div className="mt-4 grid gap-2 md:grid-cols-2">
-              <label className="flex flex-col gap-1 text-xs font-bold text-muted md:col-span-2">
+              <div className="flex flex-col gap-1 text-xs font-bold text-muted md:col-span-2">
                 بیمار
-                <select
-                  className={field}
-                  value={form.patientId}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, patientId: e.target.value }))
-                  }
-                  required
-                  autoFocus
-                >
-                  <option value="">انتخاب بیمار…</option>
-                  {patients.map((patient) => (
-                    <option key={patient.id} value={patient.id}>
-                      {patient.fullName}
-                      {patient.fileNumber ? ` (${patient.fileNumber})` : ''}
-                    </option>
-                  ))}
-                </select>
+                {selectedPatient ? (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-brand bg-brand-light/40 px-3 py-2 text-sm text-ink">
+                    <span className="min-w-0 truncate">
+                      {selectedPatient.fullName}
+                      {selectedPatient.fileNumber
+                        ? ` (${selectedPatient.fileNumber})`
+                        : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForm((p) => ({ ...p, patientId: '' }));
+                        setPatientSearch('');
+                        setPatientListOpen(true);
+                      }}
+                      className="shrink-0 rounded-full p-0.5 text-muted hover:text-rose-600"
+                      aria-label="تغییر بیمار"
+                    >
+                      <X className="size-4" aria-hidden />
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    className="relative"
+                    onBlur={(event) => {
+                      if (
+                        !event.currentTarget.contains(
+                          event.relatedTarget as Node | null,
+                        )
+                      ) {
+                        setPatientListOpen(false);
+                      }
+                    }}
+                  >
+                    <Search
+                      className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+                      aria-hidden
+                    />
+                    <input
+                      className={`${field} pr-9`}
+                      placeholder="جستجو با نام، کد ملی، شماره تماس یا شماره پرونده…"
+                      value={patientSearch}
+                      onChange={(event) => {
+                        setPatientSearch(event.target.value);
+                        setPatientListOpen(true);
+                      }}
+                      onFocus={() => setPatientListOpen(true)}
+                      autoFocus
+                    />
+                    {patientListOpen ? (
+                      <div className="mt-1 max-h-56 overflow-y-auto rounded-lg border border-[var(--vintage-border)] bg-[var(--vintage-surface)] shadow-lg">
+                        {filteredPatients.length === 0 ? (
+                          <p className="p-3 text-xs text-muted">
+                            بیماری با این مشخصات پیدا نشد.
+                          </p>
+                        ) : (
+                          filteredPatients.slice(0, 50).map((patient) => (
+                            <button
+                              key={patient.id}
+                              type="button"
+                              onClick={() => {
+                                setForm((p) => ({
+                                  ...p,
+                                  patientId: patient.id,
+                                }));
+                                setPatientListOpen(false);
+                              }}
+                              className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-right transition hover:bg-brand-light/50"
+                            >
+                              <span className="text-xs font-bold text-ink">
+                                {patient.fullName}
+                              </span>
+                              <span className="text-[10px] text-muted">
+                                {[
+                                  patient.fileNumber
+                                    ? `پرونده ${patient.fileNumber}`
+                                    : null,
+                                  patient.nationalId,
+                                  patient.phone,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' • ') || 'بدون مشخصات تکمیلی'}
+                              </span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+              <label className="flex flex-col gap-1 text-xs font-bold text-muted">
+                تاریخ مراجعه (شمسی)
+                <JalaliDatePicker
+                  value={form.date}
+                  onChange={(iso) => setForm((p) => ({ ...p, date: iso }))}
+                  placeholder="انتخاب تاریخ"
+                />
               </label>
               <label className="flex flex-col gap-1 text-xs font-bold text-muted">
-                تاریخ و ساعت مراجعه
+                ساعت مراجعه
                 <input
                   className={field}
-                  type="datetime-local"
-                  value={form.scheduledAt}
+                  type="time"
+                  value={form.time}
                   onChange={(e) =>
-                    setForm((p) => ({ ...p, scheduledAt: e.target.value }))
+                    setForm((p) => ({ ...p, time: e.target.value }))
                   }
                   required
                 />
