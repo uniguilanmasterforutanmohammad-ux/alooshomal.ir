@@ -577,6 +577,48 @@ export const BUSINESS_MODULES: BusinessModuleDefinition[] = [
     capabilities: ['نرخ حضور', 'مطالبات و وصولی', 'سود کلاس'],
   },
   {
+    key: 'clinicPatients',
+    label: 'پرونده‌ی بیماران',
+    description:
+      'دفترچه‌ی بیماران مطب/کلینیک با شماره پرونده، تماس، کد ملی و یادداشت داخلی.',
+    group: 'درمان و کلینیک',
+    icon: 'Stethoscope',
+    defaultEnabled: false,
+    billable: true,
+    enforced: true,
+    featureFlag: 'featureClinicPatients',
+    nav: {
+      href: '/dashboard/business/clinic-patients',
+      label: 'بیماران',
+      icon: 'Stethoscope',
+    },
+    capabilities: ['پرونده‌ی بیمار', 'جستجوی سریع', 'لینک صفحه‌ی بیمار'],
+  },
+  {
+    key: 'clinicAppointments',
+    label: 'نوبت و تاریخ مراجعه',
+    description:
+      'ثبت تاریخ مراجعه‌ی بعدی، موارد مورد نیاز، حضور/عدم‌حضور و صفحه‌ی عمومی بیمار به‌جای کاغذ منشی.',
+    group: 'درمان و کلینیک',
+    icon: 'CalendarClock',
+    defaultEnabled: false,
+    billable: true,
+    enforced: true,
+    dependsOn: ['clinicPatients'],
+    featureFlag: 'featureClinicAppointments',
+    nav: {
+      href: '/dashboard/business/clinic-appointments',
+      label: 'نوبت‌ها',
+      icon: 'CalendarClock',
+    },
+    publicRoutes: ['/visit'],
+    capabilities: [
+      'تاریخ مراجعه‌ی بعدی',
+      'موارد مورد نیاز و آمادگی',
+      'ثبت حضور و تأیید بیمار',
+    ],
+  },
+  {
     key: 'cardToCard',
     label: 'پرداخت کارت به کارت',
     description:
@@ -708,6 +750,22 @@ export const INDUSTRY_PACKAGES: IndustryPackageDefinition[] = [
     defaultModules: ['businessCards', 'biolinks'],
   },
   {
+    key: 'healthcare',
+    label: 'درمان و کلینیک',
+    description:
+      'برای پزشکان، مطب‌ها و کلینیک‌ها: پرونده‌ی بیمار، نوبت و تاریخ مراجعه‌ی بعدی، موارد مورد نیاز و ثبت حضور؛ به‌همراه صفحه‌ی عمومی بیمار که جای کاغذ منشی را می‌گیرد.',
+    available: true,
+    modules: [
+      'clinicPatients',
+      'clinicAppointments',
+      'crm',
+      'cardToCard',
+      'businessCards',
+      'biolinks',
+    ],
+    defaultModules: ['businessCards', 'biolinks'],
+  },
+  {
     key: 'professionalServices',
     label: 'خدمات تخصصی',
     description: 'برای مشاوران، پزشکان، وکلا و سایر خدمات حرفه‌ای.',
@@ -726,6 +784,18 @@ const INDUSTRY_CATEGORY_KEYWORDS: Record<string, string[]> = {
   dailyRental: ['اقامت', 'اجاره', 'ویلا', 'سوئیت', 'هتل', 'اقامتگاه', 'مسافرخانه'],
   retail: ['فروشگاه', 'خرده', 'سوپرمارکت', 'مغازه'],
   foodService: ['رستوران', 'کافه', 'غذا', 'فست'],
+  healthcare: [
+    'پزشک',
+    'درمان',
+    'کلینیک',
+    'مطب',
+    'دندان',
+    'بیمارستان',
+    'سلامت',
+    'فیزیوتراپی',
+    'پرستار',
+    'ماما',
+  ],
   professionalServices: ['خدمات', 'مشاور', 'پزشک', 'وکیل', 'مهندس'],
 };
 

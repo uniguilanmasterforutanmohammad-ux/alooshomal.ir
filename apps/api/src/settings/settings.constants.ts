@@ -775,6 +775,23 @@ export const FEATURE_FLAGS: FeatureFlag[] = [
     group: 'پنل کسب‌وکار',
     default: true,
   },
+  {
+    key: 'featureClinicPatients',
+    label: 'ماژول پرونده‌ی بیماران کلینیک',
+    description:
+      'دفترچه‌ی بیماران مطب/کلینیک با شماره پرونده، تماس، کد ملی و یادداشت داخلی.',
+    group: 'پنل کسب‌وکار',
+    default: true,
+  },
+  {
+    key: 'featureClinicAppointments',
+    label: 'ماژول نوبت و تاریخ مراجعه‌ی کلینیک',
+    description:
+      'ثبت تاریخ مراجعه‌ی بعدی، موارد مورد نیاز، حضور/عدم‌حضور و صفحه‌ی عمومی بیمار. خاموش‌کردن «نمایش» صفحه‌ی عمومی بیمار را هم متوقف می‌کند.',
+    group: 'پنل کسب‌وکار',
+    default: true,
+    publicSection: { name: 'صفحه‌ی مراجعه‌ی بیمار', routes: ['/visit'] },
+  },
 ];
 
 export const FEATURE_FLAG_KEYS = FEATURE_FLAGS.map((flag) => flag.key);

@@ -306,9 +306,9 @@ export class BusinessModulesService implements OnModuleInit {
    * other managements.
    */
   private async syncRegistryManagements(): Promise<void> {
-    // V8 adds the education/coaching package (classes, students, attendance,
-    // tuition, finance, reports) to existing installations.
-    const marker = 'businessManagementsSeedV8';
+    // V9 adds the healthcare/clinic package (patients, appointments, public
+    // patient page) to existing installations without touching admin edits.
+    const marker = 'businessManagementsSeedV9';
     const done = await this.prisma.setting.findUnique({ where: { key: marker } });
     if (done) return;
     for (const [index, industry] of INDUSTRY_PACKAGES.entries()) {

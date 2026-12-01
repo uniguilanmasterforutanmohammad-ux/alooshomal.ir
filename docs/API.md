@@ -1154,6 +1154,31 @@ PY
 `featureEduTuition`، `featureEduFinance` و `featureEduReports` کنترل می‌شوند
 و بسته‌ی «مربیان و آموزشگاه» (`education`) در کاتالوگ مدیریت‌ها ثبت شده است.
 
+### درمان و کلینیک (`/api/clinic-patients`, `/api/clinic-appointments`, `/api/public/clinic`)
+
+ماژول «کلینیک و مطب» جای کاغذ تاریخ مراجعه‌ی منشی را می‌گیرد: بیمار یک صفحه‌ی
+عمومی توکن‌دار دارد که تاریخ مراجعه‌ی بعدی، موارد مورد نیاز و سابقه را نشان
+می‌دهد و می‌تواند حضور را تأیید یا یادداشت بفرستد. منشی/پزشک تاریخ و وضعیت
+حضور را از پنل ثبت می‌کند.
+
+| متد | مسیر | توضیح |
+| --- | --- | --- |
+| `GET/POST` | `/clinic-patients` | فهرست (جستجو با `q`، فیلتر `status`)/ثبت پرونده‌ی بیمار. |
+| `GET/PATCH/DELETE` | `/clinic-patients/:id` | جزئیات (همه‌ی نوبت‌ها)/ویرایش/حذف بیمار. |
+| `POST` | `/clinic-patients/:id/access-token` | ساخت/بازگرداندن توکن صفحه‌ی عمومی بیمار (`/visit/<token>`). |
+| `GET/POST` | `/clinic-appointments` | فهرست (بازه‌ی `from`/`to`، `status`، `patientId`، `q`)/ثبت نوبت و تاریخ مراجعه. |
+| `PATCH/DELETE` | `/clinic-appointments/:id` | ویرایش تاریخ، موارد مورد نیاز، یادداشت و وضعیت/حذف نوبت. |
+| `POST` | `/clinic-appointments/:id/attendance` | ثبت حضور/عدم‌حضور (`ATTENDED` \| `NO_SHOW` \| `CANCELLED`). |
+| `GET` | `/public/clinic/patient/:token` | (عمومی) نوبت بعدی، نوبت‌های آینده، سابقه و موارد مورد نیاز. |
+| `POST` | `/public/clinic/patient/:token/confirm` | (عمومی) تأیید حضور بیمار در نوبت بعدی (یا `appointmentId` مشخص). |
+| `POST` | `/public/clinic/patient/:token/notes` | (عمومی) ثبت یادداشت/سؤال بیمار برای منشی. |
+
+وضعیت نوبت: `SCHEDULED` | `ATTENDED` | `NO_SHOW` | `CANCELLED`. صفحه‌ی عمومی
+فقط با توکن تصادفی هر بیمار (`accessToken`) باز می‌شود و یادداشت داخلی منشی
+(`secretaryNote`) را نمایش نمی‌دهد. ماژول‌ها با سوئیچ‌های
+`featureClinicPatients` و `featureClinicAppointments` کنترل می‌شوند و بسته‌ی
+«درمان و کلینیک» (`healthcare`) در کاتالوگ مدیریت‌ها ثبت شده است.
+
 ### پرداخت کارت به کارت (`/api/card-to-card`)
 
 | متد | مسیر | توضیح |

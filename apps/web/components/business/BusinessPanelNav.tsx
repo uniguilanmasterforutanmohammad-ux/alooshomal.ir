@@ -7,6 +7,7 @@ import {
   BarChart3,
   Boxes,
   Building2,
+  CalendarClock,
   CalendarCheck,
   CreditCard,
   FileSignature,
@@ -20,6 +21,7 @@ import {
   ReceiptText,
   Settings,
   ShoppingBag,
+  Stethoscope,
   Users,
   Wallet,
   Wrench,
@@ -49,6 +51,8 @@ const ICONS: Record<string, LucideIcon> = {
   Wrench,
   FileSignature,
   GraduationCap,
+  CalendarClock,
+  Stethoscope,
 };
 
 export function moduleIcon(name: string): LucideIcon {

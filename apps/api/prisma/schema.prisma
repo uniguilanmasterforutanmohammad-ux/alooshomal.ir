@@ -2171,6 +2171,8 @@ model BusinessWorkspace {
   eduSettlements  EduCoachSettlement[]
   eduInstallments EduInstallment[]
   eduWaitlist     EduWaitlist[]
+  clinicPatients  ClinicPatient[]
+  clinicAppointments ClinicAppointment[]
   cardAccount     CardToCardAccount?
   cardPayments    CardToCardPayment[]
   smsDevices      SmsGatewayDevice[]
@@ -3700,6 +3702,72 @@ model EduWaitlist {
   @@index([workspaceId, status])
   @@index([classId])
   @@map("edu_waitlist")
+}
+
+// ---------------------------------------------------------------------------
+// «کلینیک و مطب» — patient records and next-visit appointments
+// ---------------------------------------------------------------------------
+
+/// One patient file in a clinic/doctor workspace. The `accessToken` powers the
+/// public `/visit/<token>` page that replaces the paper slip the secretary used
+/// to hand out (next-visit date, required items, and attendance confirmation).
+model ClinicPatient {
+  id          String    @id @default(cuid())
+  workspaceId String
+  fullName    String
+  phone       String?
+  nationalId  String?
+  birthDate   DateTime?
+  /// Human-readable file number chosen by the clinic («شماره پرونده»).
+  fileNumber  String?
+  notes       String?
+  /// ACTIVE | INACTIVE
+  status      String    @default("ACTIVE")
+  /// Opaque token for the public patient page (`/visit/<token>`).
+  accessToken String?   @unique
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  workspace    BusinessWorkspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  appointments ClinicAppointment[]
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, fullName])
+  @@map("clinic_patients")
+}
+
+/// One visit/nobat for a patient. The secretary sets `scheduledAt`, the
+/// required items («موارد مورد نیاز») and finally the attendance status; the
+/// patient can confirm attendance and leave a note from the public page.
+model ClinicAppointment {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  patientId    String
+  scheduledAt  DateTime
+  durationMin  Int       @default(20)
+  /// SCHEDULED | ATTENDED | NO_SHOW | CANCELLED
+  status       String    @default("SCHEDULED")
+  /// Free-form visit kind («ویزیت»، «کنترل»، «آزمایش»، …).
+  visitType    String?
+  doctorName   String?
+  location     String?
+  /// What the patient must bring/prepare (fasting, documents, …).
+  requiredItems String?
+  /// Note written by the patient from the public page.
+  patientNote  String?
+  /// Internal note for the secretary/doctor.
+  secretaryNote String?
+  patientConfirmedAt DateTime?
+  attendedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  workspace BusinessWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  patient   ClinicPatient     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, scheduledAt])
+  @@index([patientId, scheduledAt])
+  @@map("clinic_appointments")
 }
 
 // ---------------------------------------------------------------------------

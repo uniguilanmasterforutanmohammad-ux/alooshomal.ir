@@ -1,0 +1,446 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import { CalendarClock, Check, Link2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+
+import { BusinessPanelNav } from '@/components/business/BusinessPanelNav';
+import {
+  api,
+  type ClinicAppointment,
+  type ClinicPatient,
+} from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { useBusinessWorkspace } from '@/lib/business-modules';
+import { toast } from '@/lib/toast';
+import { cn } from '@/lib/utils';
+
+const field =
+  'w-full rounded-lg border border-[var(--vintage-border)] bg-[var(--vintage-surface)] px-3 py-2 text-sm text-ink outline-none focus:border-brand';
+
+const STATUS_LABEL: Record<string, string> = {
+  SCHEDULED: 'در انتظار مراجعه',
+  ATTENDED: 'حاضر شد',
+  NO_SHOW: 'مراجعه نکرد',
+  CANCELLED: 'لغو شد',
+};
+
+const STATUS_STYLE: Record<string, string> = {
+  SCHEDULED: 'bg-amber-100 text-amber-700',
+  ATTENDED: 'bg-emerald-100 text-emerald-700',
+  NO_SHOW: 'bg-rose-100 text-rose-700',
+  CANCELLED: 'bg-slate-200 text-slate-600',
+};
+
+const dateInput = (date: Date) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const dateTimeInput = (value: string) => {
+  const date = new Date(value);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${d}T${hh}:${mm}`;
+};
+
+const dayBounds = (value: string) => {
+  const [y, m, d] = value.split('-').map(Number);
+  return {
+    from: new Date(y, m - 1, d, 0, 0, 0, 0).toISOString(),
+    to: new Date(y, m - 1, d, 23, 59, 59, 999).toISOString(),
+  };
+};
+
+const dateLabel = (value: string) =>
+  new Date(value).toLocaleString('fa-IR', {
+    dateStyle: 'full',
+    timeStyle: 'short',
+  });
+
+const emptyForm = {
+  patientId: '',
+  scheduledAt: '',
+  visitType: 'ویزیت',
+  doctorName: '',
+  location: '',
+  requiredItems: '',
+  secretaryNote: '',
+};
+
+export default function ClinicAppointmentsPage() {
+  const router = useRouter();
+  const { token, hydrated } = useAuth();
+  const enabled = hydrated && Boolean(token);
+  const { workspace } = useBusinessWorkspace(enabled);
+  const [patients, setPatients] = useState<ClinicPatient[]>([]);
+  const [appointments, setAppointments] = useState<ClinicAppointment[]>([]);
+  const [from, setFrom] = useState(() => dateInput(new Date()));
+  const [to, setTo] = useState(() => dateInput(new Date()));
+  const [status, setStatus] = useState('');
+  const [form, setForm] = useState(emptyForm);
+  const [editing, setEditing] = useState<{
+    id: string;
+    scheduledAt: string;
+    visitType: string;
+    doctorName: string;
+    location: string;
+    requiredItems: string;
+    secretaryNote: string;
+  } | null>(null);
+
+  const load = useCallback(async () => {
+    const bounds = dayBounds(from);
+    const end = dayBounds(to || from).to;
+    const params = new URLSearchParams({ from: bounds.from, to: end });
+    if (status) params.set('status', status);
+    const [list, people] = await Promise.all([
+      api.get<ClinicAppointment[]>(`/clinic-appointments?${params.toString()}`),
+      api.get<ClinicPatient[]>('/clinic-patients?status=ACTIVE'),
+    ]);
+    setAppointments(list);
+    setPatients(people);
+  }, [from, to, status]);
+
+  useEffect(() => {
+    if (hydrated && !token) {
+      router.replace('/login?next=/dashboard/business/clinic-appointments');
+      return;
+    }
+    if (enabled) void load();
+  }, [hydrated, token, router, enabled, load]);
+
+  async function create(event: React.FormEvent) {
+    event.preventDefault();
+    if (!form.patientId || !form.scheduledAt) return;
+    await api.post('/clinic-appointments', {
+      patientId: form.patientId,
+      scheduledAt: new Date(form.scheduledAt).toISOString(),
+      visitType: form.visitType.trim() || undefined,
+      doctorName: form.doctorName.trim() || undefined,
+      location: form.location.trim() || undefined,
+      requiredItems: form.requiredItems.trim() || undefined,
+      secretaryNote: form.secretaryNote.trim() || undefined,
+    });
+    setForm((prev) => ({ ...emptyForm, patientId: prev.patientId }));
+    await load();
+    toast.success('نوبت ثبت شد');
+  }
+
+  async function mark(appointment: ClinicAppointment, next: string) {
+    await api.post(`/clinic-appointments/${appointment.id}/attendance`, {
+      status: next,
+    });
+    await load();
+    toast.success('وضعیت حضور ثبت شد');
+  }
+
+  async function saveEdit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!editing) return;
+    await api.patch(`/clinic-appointments/${editing.id}`, {
+      scheduledAt: editing.scheduledAt
+        ? new Date(editing.scheduledAt).toISOString()
+        : undefined,
+      visitType: editing.visitType,
+      doctorName: editing.doctorName,
+      location: editing.location,
+      requiredItems: editing.requiredItems,
+      secretaryNote: editing.secretaryNote,
+    });
+    setEditing(null);
+    await load();
+    toast.success('نوبت به‌روزرسانی شد');
+  }
+
+  async function remove(appointment: ClinicAppointment) {
+    if (!window.confirm('این نوبت حذف شود؟')) return;
+    await api.delete(`/clinic-appointments/${appointment.id}`);
+    await load();
+    toast.success('نوبت حذف شد');
+  }
+
+  async function copyPatientLink(patientId: string) {
+    const result = await api.post<{ token: string }>(
+      `/clinic-patients/${patientId}/access-token`,
+    );
+    const url = `${window.location.origin}/visit/${result.token}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('لینک صفحه‌ی بیمار کپی شد');
+    } catch {
+      toast.info(url);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h1 className="text-2xl font-extrabold text-ink">نوبت و تاریخ مراجعه</h1>
+        <p className="mt-1 text-sm text-muted">
+          تاریخ مراجعه‌ی بعدی و موارد مورد نیاز را ثبت کنید؛ بیمار از صفحه‌ی عمومی
+          خودش آن را می‌بیند و حضور را تأیید می‌کند.
+        </p>
+      </div>
+
+      {workspace ? <BusinessPanelNav modules={workspace.modules} /> : null}
+
+      <form onSubmit={create} className="indeed-panel grid gap-2 p-4 md:grid-cols-4">
+        <select
+          className={field}
+          value={form.patientId}
+          onChange={(e) => setForm((p) => ({ ...p, patientId: e.target.value }))}
+          required
+        >
+          <option value="">انتخاب بیمار…</option>
+          {patients.map((patient) => (
+            <option key={patient.id} value={patient.id}>
+              {patient.fullName}
+              {patient.fileNumber ? ` (${patient.fileNumber})` : ''}
+            </option>
+          ))}
+        </select>
+        <input
+          className={field}
+          type="datetime-local"
+          value={form.scheduledAt}
+          onChange={(e) => setForm((p) => ({ ...p, scheduledAt: e.target.value }))}
+          required
+        />
+        <input
+          className={field}
+          placeholder="نوع مراجعه (ویزیت، کنترل، …)"
+          value={form.visitType}
+          onChange={(e) => setForm((p) => ({ ...p, visitType: e.target.value }))}
+        />
+        <input
+          className={field}
+          placeholder="نام پزشک"
+          value={form.doctorName}
+          onChange={(e) => setForm((p) => ({ ...p, doctorName: e.target.value }))}
+        />
+        <input
+          className={field}
+          placeholder="محل مراجعه"
+          value={form.location}
+          onChange={(e) => setForm((p) => ({ ...p, location: e.target.value }))}
+        />
+        <textarea
+          className={`${field} md:col-span-2`}
+          rows={2}
+          placeholder="موارد مورد نیاز (ناشتا بودن، مدارک، آزمایش قبلی، …)"
+          value={form.requiredItems}
+          onChange={(e) => setForm((p) => ({ ...p, requiredItems: e.target.value }))}
+        />
+        <button type="submit" className="indeed-btn indeed-btn-primary">
+          <Plus className="size-4" aria-hidden /> ثبت نوبت
+        </button>
+        <textarea
+          className={`${field} md:col-span-4`}
+          rows={2}
+          placeholder="یادداشت داخلی منشی/پزشک (برای بیمار نمایش داده نمی‌شود)"
+          value={form.secretaryNote}
+          onChange={(e) => setForm((p) => ({ ...p, secretaryNote: e.target.value }))}
+        />
+      </form>
+
+      <div className="indeed-panel grid gap-2 p-4 md:grid-cols-4">
+        <label className="text-xs text-muted">
+          از تاریخ
+          <input
+            className={field}
+            type="date"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+          />
+        </label>
+        <label className="text-xs text-muted">
+          تا تاریخ
+          <input
+            className={field}
+            type="date"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+          />
+        </label>
+        <label className="text-xs text-muted">
+          وضعیت
+          <select className={field} value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">همه</option>
+            {Object.entries(STATUS_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="indeed-btn indeed-btn-ghost self-end" onClick={() => void load()}>
+          <RefreshCw className="size-4" aria-hidden /> به‌روزرسانی
+        </button>
+      </div>
+
+      {appointments.length === 0 ? (
+        <div className="indeed-panel p-6 text-center text-sm text-muted">
+          در این بازه نوبتی ثبت نشده است.
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {appointments.map((appointment) => (
+            <article key={appointment.id} className="indeed-panel flex flex-col gap-2 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-extrabold text-ink">
+                    {appointment.patient?.fullName ?? 'بیمار'}
+                    {appointment.visitType ? ` • ${appointment.visitType}` : ''}
+                  </h2>
+                  <p className="mt-1 flex items-center gap-1 text-[11px] text-muted">
+                    <CalendarClock className="size-3.5" aria-hidden />
+                    {dateLabel(appointment.scheduledAt)}
+                    {appointment.doctorName ? ` • ${appointment.doctorName}` : ''}
+                    {appointment.location ? ` • ${appointment.location}` : ''}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  <span
+                    className={cn(
+                      'rounded-full px-2 py-0.5 text-[10px] font-bold',
+                      STATUS_STYLE[appointment.status] ?? 'bg-slate-200 text-slate-600',
+                    )}
+                  >
+                    {STATUS_LABEL[appointment.status] ?? appointment.status}
+                  </span>
+                  {appointment.patientConfirmedAt ? (
+                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700">
+                      تأیید بیمار
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+
+              {appointment.requiredItems ? (
+                <p className="rounded-lg bg-[var(--vintage-surface)] p-2 text-xs text-ink">
+                  <span className="font-bold">موارد مورد نیاز: </span>
+                  {appointment.requiredItems}
+                </p>
+              ) : null}
+              {appointment.patientNote ? (
+                <p className="text-xs text-muted">یادداشت بیمار: {appointment.patientNote}</p>
+              ) : null}
+              {appointment.secretaryNote ? (
+                <p className="text-xs text-muted">یادداشت منشی: {appointment.secretaryNote}</p>
+              ) : null}
+
+              <div className="mt-1 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="indeed-btn indeed-btn-primary py-1 text-xs"
+                  onClick={() => void mark(appointment, 'ATTENDED')}
+                >
+                  <Check className="size-3.5" aria-hidden /> حاضر شد
+                </button>
+                <button
+                  type="button"
+                  className="indeed-btn indeed-btn-ghost py-1 text-xs"
+                  onClick={() => void mark(appointment, 'NO_SHOW')}
+                >
+                  <X className="size-3.5" aria-hidden /> مراجعه نکرد
+                </button>
+                <button
+                  type="button"
+                  className="indeed-btn indeed-btn-ghost py-1 text-xs"
+                  onClick={() =>
+                    setEditing({
+                      id: appointment.id,
+                      scheduledAt: dateTimeInput(appointment.scheduledAt),
+                      visitType: appointment.visitType ?? '',
+                      doctorName: appointment.doctorName ?? '',
+                      location: appointment.location ?? '',
+                      requiredItems: appointment.requiredItems ?? '',
+                      secretaryNote: appointment.secretaryNote ?? '',
+                    })
+                  }
+                >
+                  ویرایش/جابه‌جایی
+                </button>
+                {appointment.patient ? (
+                  <button
+                    type="button"
+                    className="indeed-btn indeed-btn-ghost py-1 text-xs"
+                    onClick={() => void copyPatientLink(appointment.patient!.id)}
+                  >
+                    <Link2 className="size-3.5" aria-hidden /> لینک بیمار
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="indeed-btn indeed-btn-ghost py-1 text-xs text-rose-600"
+                  onClick={() => void remove(appointment)}
+                >
+                  <Trash2 className="size-3.5" aria-hidden /> حذف
+                </button>
+              </div>
+
+              {editing?.id === appointment.id ? (
+                <form onSubmit={saveEdit} className="mt-2 grid gap-2 rounded-lg border border-[var(--vintage-border)] p-3 md:grid-cols-3">
+                  <input
+                    className={field}
+                    type="datetime-local"
+                    value={editing.scheduledAt}
+                    onChange={(e) => setEditing((p) => p && { ...p, scheduledAt: e.target.value })}
+                  />
+                  <input
+                    className={field}
+                    placeholder="نوع مراجعه"
+                    value={editing.visitType}
+                    onChange={(e) => setEditing((p) => p && { ...p, visitType: e.target.value })}
+                  />
+                  <input
+                    className={field}
+                    placeholder="نام پزشک"
+                    value={editing.doctorName}
+                    onChange={(e) => setEditing((p) => p && { ...p, doctorName: e.target.value })}
+                  />
+                  <input
+                    className={field}
+                    placeholder="محل مراجعه"
+                    value={editing.location}
+                    onChange={(e) => setEditing((p) => p && { ...p, location: e.target.value })}
+                  />
+                  <textarea
+                    className={`${field} md:col-span-2`}
+                    rows={2}
+                    placeholder="موارد مورد نیاز"
+                    value={editing.requiredItems}
+                    onChange={(e) => setEditing((p) => p && { ...p, requiredItems: e.target.value })}
+                  />
+                  <textarea
+                    className={`${field} md:col-span-2`}
+                    rows={2}
+                    placeholder="یادداشت منشی"
+                    value={editing.secretaryNote}
+                    onChange={(e) => setEditing((p) => p && { ...p, secretaryNote: e.target.value })}
+                  />
+                  <div className="flex items-end gap-2">
+                    <button type="submit" className="indeed-btn indeed-btn-primary py-1 text-xs">
+                      ذخیره
+                    </button>
+                    <button
+                      type="button"
+                      className="indeed-btn indeed-btn-ghost py-1 text-xs"
+                      onClick={() => setEditing(null)}
+                    >
+                      انصراف
+                    </button>
+                  </div>
+                </form>
+              ) : null}
+            </article>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

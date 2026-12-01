@@ -30,6 +30,7 @@ import { WorkspaceContextInterceptor } from './business-modules/workspace-contex
 import { WorkspaceContextMiddleware } from './business-modules/workspace-context.middleware';
 import { CrmModule } from './crm/crm.module';
 import { CardToCardModule } from './card-to-card/card-to-card.module';
+import { ClinicModule } from './clinic/clinic.module';
 import { BuildingsModule } from './buildings/buildings.module';
 import { RealEstateModule } from './realestate/realestate.module';
 import { EducationModule } from './education/education.module';
@@ -93,6 +94,7 @@ import { ZohalModule } from './zohal/zohal.module';
     BuildingsModule,
     RealEstateModule,
     EducationModule,
+    ClinicModule,
     CardToCardModule,
     SmsGatewayModule,
     CrmModule,

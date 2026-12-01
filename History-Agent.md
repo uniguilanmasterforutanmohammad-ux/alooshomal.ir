@@ -20,7 +20,55 @@
 > می‌کند و منبع یکتای آن `apps/web/lib/version.ts` است (نمایش در فوتر پنل کاربری و
 > صفحات عمومی). ایجنت پس از اتمام و تست هر تغییر، به‌طور خودکار و بر اساس حجم درخواست
 > نسخه را بالا می‌برد: تغییرات بزرگ/شکستن‌ساز → `MAJOR`، قابلیت جدید → `MINOR`،
-> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.5.0**.
+> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.6.0**.
+
+## ۱۴۰۵/۰۹/۱۰ — ماژول «درمان و کلینیک»: پرونده‌ی بیمار، نوبت/تاریخ مراجعه و صفحه‌ی عمومی بیمار — نسخه `v5.6.0`
+
+**هدف:** جایگزینی کاغذ تاریخ مراجعه‌ی منشی با یک ماژول کامل: منشی پرونده‌ی بیمار
+را ثبت می‌کند، تاریخ مراجعه‌ی بعدی و «موارد مورد نیاز» را می‌گذارد و حضور/عدم‌حضور
+را ثبت می‌کند؛ بیمار هم از یک صفحه‌ی عمومی توکن‌دار تاریخ، آمادگی‌ها و سابقه را
+می‌بیند، حضور را تأیید می‌کند و یادداشت برای منشی می‌فرستد.
+
+**تغییرات:**
+- `apps/api/prisma/schema.prisma`: مدل‌های `ClinicPatient` و `ClinicAppointment`
+  (شماره پرونده، کد ملی، تاریخ مراجعه، وضعیت حضور، موارد مورد نیاز، یادداشت بیمار
+  و منشی، تأیید حضور) و روابط `BusinessWorkspace`.
+- `apps/api/src/clinic/clinic.service.ts`، `clinic-patients.controller.ts`،
+  `clinic-appointments.controller.ts`، `public-clinic.controller.ts`،
+  `clinic.module.ts` و `dto/clinic.dto.ts`: API پنل و مسیرهای عمومی
+  `/public/clinic/patient/:token` (مشاهده، تأیید حضور، یادداشت).
+- `apps/api/src/app.module.ts`: ثبت `ClinicModule`.
+- `apps/api/src/business-modules/business-modules.registry.ts`: ماژول‌های
+  `clinicPatients` و `clinicAppointments` و بسته‌ی صنفی `healthcare`
+  («درمان و کلینیک») با کلیدواژه‌های دسته‌بندی.
+- `apps/api/src/business-modules/business-modules.service.ts`: ارتقای مارکر
+  همگام‌سازی رجیستری به `businessManagementsSeedV9` تا بسته‌ی جدید روی نصب‌های
+  موجود هم ساخته شود.
+- `apps/api/src/settings/settings.constants.ts`: سوئیچ‌های
+  `featureClinicPatients` و `featureClinicAppointments` (با بخش عمومی `/visit`).
+- `apps/web/app/dashboard/business/clinic-patients/page.tsx`: مدیریت پرونده‌ی
+  بیماران، جستجو، ساخت لینک صفحه‌ی بیمار، فعال/غیرفعال و حذف.
+- `apps/web/app/dashboard/business/clinic-appointments/page.tsx`: ثبت نوبت،
+  تاریخ مراجعه، موارد مورد نیاز، فیلتر بازه/وضعیت، ویرایش/جابه‌جایی و ثبت حضور.
+- `apps/web/app/visit/[token]/page.tsx` و `VisitPanel.tsx`: صفحه‌ی عمومی بیمار
+  با نوبت بعدی، موارد مورد نیاز، تأیید حضور، ارسال یادداشت و سابقه.
+- `apps/web/lib/api/types/business-modules.ts` و
+  `apps/web/components/business/BusinessPanelNav.tsx`: تایپ‌ها و آیکون‌های
+  ناوبری ماژول جدید.
+- `docs/API.md`: مستند مسیرهای کلینیک و کلیدهای فعال‌سازی.
+- `install.sh`: همگام‌سازی خودکار با فایل‌های جدید.
+
+**تأیید/تست:**
+- `npx prisma db push` و `npx prisma generate` در کانتینر API؛ اسکیما هم‌سو شد.
+- `npx tsc --noEmit -p tsconfig.json` در `apps/api` و `apps/web` بدون خطا.
+- `python3 scripts/check_api_docs.py` → «همه‌ی مسیرها @ApiOperation دارند» (۷۹۰ مسیر).
+- `GET /api/docs-json` شامل همه‌ی مسیرهای `clinic` و `public/clinic` است.
+- تست سرتاسری با حساب ادمین: ثبت بیمار → ثبت نوبت → ساخت توکن → مشاهده‌ی
+  `/public/clinic/patient/:token` → تأیید حضور → ثبت `ATTENDED` → مشاهده‌ی
+  سابقه؛ سپس داده‌های تست حذف شدند.
+- رندر مرورگر هدلس (`google-chrome --headless --dump-dom`) صفحه‌ی
+  `/visit/<token>` با نام بیمار، موارد مورد نیاز، دکمه‌ی تأیید و سابقه.
+- `python3 scripts/sync_install.py` و سپس `--check` بدون تغییر معلق.
 
 ## ۱۴۰۵/۰۹/۰۹ — تفکیک سه‌رقمی مبالغ محصول و بخش جدید تأیید محصولات فروشگاه در پنل ادمین — نسخه `v5.5.0`
 

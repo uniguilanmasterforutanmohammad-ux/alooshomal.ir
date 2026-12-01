@@ -1322,3 +1322,54 @@ export interface PublicStudentPanel {
   }>;
   upcoming: Array<{ id: string; classId: string; scheduledAt: string; topic: string | null }>;
 }
+
+export interface ClinicPatient {
+  id: string;
+  workspaceId: string;
+  fullName: string;
+  phone: string | null;
+  nationalId: string | null;
+  birthDate: string | null;
+  fileNumber: string | null;
+  notes: string | null;
+  status: 'ACTIVE' | 'INACTIVE' | string;
+  accessToken: string | null;
+  createdAt: string;
+  updatedAt: string;
+  _count?: { appointments: number };
+  appointments?: ClinicAppointment[];
+  workspace?: { name: string };
+}
+
+export interface ClinicAppointment {
+  id: string;
+  workspaceId: string;
+  patientId: string;
+  scheduledAt: string;
+  durationMin: number;
+  status: 'SCHEDULED' | 'ATTENDED' | 'NO_SHOW' | 'CANCELLED' | string;
+  visitType: string | null;
+  doctorName: string | null;
+  location: string | null;
+  requiredItems: string | null;
+  patientNote: string | null;
+  secretaryNote: string | null;
+  patientConfirmedAt: string | null;
+  attendedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  patient?: { id: string; fullName: string; phone?: string | null; fileNumber?: string | null };
+}
+
+export interface PublicClinicPanel {
+  clinic: string;
+  patient: {
+    id: string;
+    fullName: string;
+    fileNumber: string | null;
+    phone: string | null;
+  };
+  next: ClinicAppointment | null;
+  upcoming: ClinicAppointment[];
+  history: ClinicAppointment[];
+}
