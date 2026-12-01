@@ -60,6 +60,14 @@ export class ClinicService {
     return digits;
   }
 
+  /** Stores a valid mobile in canonical form; keeps the raw text otherwise. */
+  private cleanPhone(value?: string | null): string | null {
+    const trimmed = value?.trim();
+    if (!trimmed) return null;
+    const normalized = this.normalizePhone(trimmed);
+    return /^09\d{9}$/.test(normalized) ? normalized : trimmed;
+  }
+
   private parseJalaliBirthDate(value: string): Date {
     const [year, month, day] = value.split('/').map(Number);
     const date = jalaliToDate(year, month, day);
@@ -144,7 +152,7 @@ export class ClinicService {
       data: {
         workspaceId,
         fullName: dto.fullName.trim(),
-        phone: dto.phone?.trim() || null,
+        phone: this.cleanPhone(dto.phone),
         nationalId: dto.nationalId?.trim() || null,
         birthDate: dto.birthDate ? new Date(dto.birthDate) : null,
         fileNumber: dto.fileNumber?.trim() || null,
@@ -340,7 +348,9 @@ export class ClinicService {
       where: { id },
       data: {
         ...(dto.fullName !== undefined ? { fullName: dto.fullName.trim() } : {}),
-        ...(dto.phone !== undefined ? { phone: dto.phone.trim() || null } : {}),
+        ...(dto.phone !== undefined
+          ? { phone: this.cleanPhone(dto.phone) }
+          : {}),
         ...(dto.nationalId !== undefined
           ? { nationalId: dto.nationalId.trim() || null }
           : {}),
@@ -643,6 +653,69 @@ export class ClinicService {
       },
       patients: records,
     };
+  }
+
+  /**
+   * The signed-in user's own clinic visits: every clinic where a patient
+   * record carries the user's mobile number. This is what makes the «کلینیک»
+   * section appear in the customer panel the moment a clinic saves the phone.
+   */
+  async myVisits(userId: string) {
+    await this.settings.assertFeatureEnabled('featureMyClinicVisits');
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { phone: true },
+    });
+    const phone = user?.phone ? this.normalizePhone(user.phone) : '';
+    if (!/^09\d{9}$/.test(phone)) {
+      return { items: [] };
+    }
+    const patients = await this.prisma.clinicPatient.findMany({
+      where: { phone },
+      include: {
+        workspace: { select: { id: true, name: true } },
+        appointments: { orderBy: { scheduledAt: 'desc' }, take: 100 },
+      },
+    });
+    const now = Date.now();
+    const items = patients.map((patient) => {
+      const upcoming = patient.appointments
+        .filter(
+          (item) =>
+            item.status === 'SCHEDULED' &&
+            new Date(item.scheduledAt).getTime() >= now,
+        )
+        .sort(
+          (a, b) =>
+            new Date(a.scheduledAt).getTime() -
+            new Date(b.scheduledAt).getTime(),
+        )
+        .map((item) => this.publicAppointment(item));
+      const history = patient.appointments
+        .filter(
+          (item) =>
+            item.status !== 'SCHEDULED' ||
+            new Date(item.scheduledAt).getTime() < now,
+        )
+        .slice(0, 20)
+        .map((item) => this.publicAppointment(item));
+      return {
+        clinic: { id: patient.workspace.id, name: patient.workspace.name },
+        patient: {
+          fullName: patient.fullName,
+          fileNumber: patient.fileNumber,
+        },
+        next: upcoming[0] ?? null,
+        upcoming: upcoming.slice(0, 5),
+        history,
+      };
+    });
+    items.sort((a, b) => {
+      const at = a.next ? new Date(a.next.scheduledAt).getTime() : Infinity;
+      const bt = b.next ? new Date(b.next.scheduledAt).getTime() : Infinity;
+      return at - bt;
+    });
+    return { items };
   }
 
   // -------------------------------------------------------------------------

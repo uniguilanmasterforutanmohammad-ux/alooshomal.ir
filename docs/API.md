@@ -1168,6 +1168,7 @@ PY
 | `GET/PATCH/DELETE` | `/clinic-patients/:id` | جزئیات (همه‌ی نوبت‌ها)/ویرایش/حذف بیمار. |
 | `POST` | `/clinic-patients/:id/access-token` | ساخت/بازگرداندن توکن صفحه‌ی عمومی بیمار (`/visit/<token>`). |
 | `GET` | `/clinic-profile` | لینک و QR اختصاصی کلینیک (`/clinic/<publicToken>`)؛ توکن در اولین درخواست ساخته می‌شود. |
+| `GET` | `/clinic-my-visits` | (کاربر) نوبت‌های کلینیکِ خودِ کاربر: همه‌ی پرونده‌هایی که شماره موبایل حساب کاربر را دارند، همراه با نوبت بعدی، نوبت‌های آینده، سابقه و موارد مورد نیاز. با ثبت موبایل بیمار توسط کلینیک، بخش «کلینیک» در پنل کاربری خودکار ظاهر می‌شود. |
 | `GET/POST` | `/clinic-appointments` | فهرست (بازه‌ی `from`/`to`، `status`، `patientId`، `q`)/ثبت نوبت و تاریخ مراجعه. |
 | `PATCH/DELETE` | `/clinic-appointments/:id` | ویرایش تاریخ، موارد مورد نیاز، یادداشت و وضعیت/حذف نوبت. |
 | `POST` | `/clinic-appointments/:id/attendance` | ثبت حضور/عدم‌حضور (`ATTENDED` \| `NO_SHOW` \| `CANCELLED`). |

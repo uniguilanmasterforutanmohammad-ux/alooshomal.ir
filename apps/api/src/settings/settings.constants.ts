@@ -795,6 +795,14 @@ export const FEATURE_FLAGS: FeatureFlag[] = [
       routes: ['/visit', '/clinic'],
     },
   },
+  {
+    key: 'featureMyClinicVisits',
+    label: 'بخش نوبت‌های کلینیک در پنل کاربر',
+    description:
+      'وقتی کلینیک شماره موبایل بیمار را ثبت می‌کند، نوبت‌ها، تاریخ مراجعه و موارد مورد نیاز او در پنل کاربری نمایش داده می‌شود.',
+    group: 'پنل کاربری',
+    default: true,
+  },
 ];
 
 export const FEATURE_FLAG_KEYS = FEATURE_FLAGS.map((flag) => flag.key);

@@ -20,7 +20,44 @@
 > می‌کند و منبع یکتای آن `apps/web/lib/version.ts` است (نمایش در فوتر پنل کاربری و
 > صفحات عمومی). ایجنت پس از اتمام و تست هر تغییر، به‌طور خودکار و بر اساس حجم درخواست
 > نسخه را بالا می‌برد: تغییرات بزرگ/شکستن‌ساز → `MAJOR`، قابلیت جدید → `MINOR`،
-> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.8.0**.
+> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.9.0**.
+
+## ۱۴۰۵/۰۹/۱۰ — نمایش خودکار نوبت‌های کلینیک در پنل کاربری بیمار — نسخه `v5.9.0`
+
+**هدف:** وقتی کلینیک در پنل خود شماره موبایل یک بیمار را ثبت می‌کند، همان کاربر
+(صاحب آن شماره در سایت) بدون هیچ اقدام اضافه‌ای، در پنل کاربری‌اش یک بخش «کلینیک»
+ببیند که نوبت بعدی، تاریخ مراجعه، موارد مورد نیاز و سابقه را نشان می‌دهد.
+
+**تغییرات:**
+- `apps/api/src/settings/settings.constants.ts`: افزودن فلگ `featureMyClinicVisits`
+  (گروه «پنل کاربری»، پیش‌فرض فعال) برای کنترل فعال/نمایش این بخش.
+- `apps/api/src/clinic/clinic.service.ts`: افزودن `cleanPhone()` (ذخیره‌ی موبایل
+  به شکل استاندارد `09xxxxxxxxx` هنگام ثبت/ویرایش بیمار) و متد `myVisits(userId)`
+  که با شماره موبایل کاربر، همه‌ی پرونده‌های منطبق در همه‌ی کلینیک‌ها را همراه
+  نوبت بعدی/آینده/سابقه برمی‌گرداند (بدون افشای `secretaryNote`).
+- `apps/api/src/clinic/clinic-my-visits.controller.ts` (جدید): `GET /clinic-my-visits`
+  (کاربر احراز هویت‌شده) با `assertFeatureEnabled('featureMyClinicVisits')`.
+- `apps/api/src/clinic/clinic.module.ts`: ثبت کنترلر تازه.
+- `apps/web/lib/api/types/business-modules.ts`: انواع `MyClinicVisit`/`MyClinicVisits`.
+- `apps/web/app/dashboard/page.tsx`: دریافت `/clinic-my-visits` و نمایش کارت
+  «نوبت‌های کلینیک من» (فقط وقتی پرونده‌ی دارای نوبت وجود دارد) + لینک سریع.
+- `apps/web/app/dashboard/clinic/page.tsx` (جدید): صفحه‌ی کامل نوبت‌های کلینیک
+  کاربر با کارت مشترک نوبت.
+- `apps/web/components/dashboard/UserShell.tsx`: آیتم منوی «نوبت‌های کلینیک» با
+  گیت `featureMyClinicVisits`.
+- `docs/API.md`: مستندسازی `GET /clinic-my-visits`.
+
+**تأیید/تست:**
+- `./node_modules/.bin/tsc --noEmit --incremental false` در `apps/api` بدون خطا.
+- `./node_modules/.bin/tsc --noEmit` در `apps/web` بدون خطا.
+- `python3 scripts/check_api_docs.py` → ۹۱ کنترلر / ۷۹۵ مسیر، همه مستند (exit 0).
+- `python3 scripts/sync_install.py` و سپس `--check` بدون تغییر معلق (exit 0).
+- تست API زنده: ثبت موبایل بیمار با `0911 111 1111` به‌صورت `09111111111` ذخیره
+  شد؛ `GET /clinic-my-visits` یک پرونده با نوبت بعدی و موارد مورد نیاز برگرداند و
+  `secretaryNote` افشا نشد.
+- بررسی مرورگر headless: `/dashboard` بخش «نوبت‌های کلینیک من» و موارد مورد نیاز را
+  نشان داد؛ `/dashboard/clinic` کامل رندر شد؛ هر دو بدون خطای کنسول.
+- داده‌های تست (بیمار، نوبت، استعلام، پروفایل و ردیف‌های `test-clinic-*`) پاک شدند.
 
 ## ۱۴۰۵/۰۹/۱۰ — اتصال پرونده‌ی بیمار به بیمار با شماره موبایل به‌جای کد ملی — نسخه `v5.8.0`
 

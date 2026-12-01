@@ -6,6 +6,7 @@ import { SettingsModule } from '../settings/settings.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { ZohalModule } from '../zohal/zohal.module';
 import { ClinicAppointmentsController } from './clinic-appointments.controller';
+import { ClinicMyVisitsController } from './clinic-my-visits.controller';
 import { ClinicPatientsController } from './clinic-patients.controller';
 import { ClinicProfileController } from './clinic-profile.controller';
 import { ClinicService } from './clinic.service';
@@ -23,6 +24,7 @@ import { PublicClinicController } from './public-clinic.controller';
     ClinicPatientsController,
     ClinicAppointmentsController,
     ClinicProfileController,
+    ClinicMyVisitsController,
     PublicClinicController,
   ],
   providers: [ClinicService],

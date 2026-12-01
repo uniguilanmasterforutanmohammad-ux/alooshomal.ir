@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   Sparkles,
+  Stethoscope,
   TrendingUp,
   UserRound,
   Wallet,
@@ -83,6 +84,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/dashboard/profile', label: 'پروفایل کاربری', icon: UserRound, exact: false },
       { href: '/dashboard/saved', label: 'ذخیره‌شده‌های من', icon: Bookmark, exact: false },
       { href: '/dashboard/notifications', label: 'اعلان‌ها', icon: Bell, exact: false },
+      { href: '/dashboard/clinic', label: 'نوبت‌های کلینیک', icon: Stethoscope, exact: false, feature: 'featureMyClinicVisits' },
     ],
   },
   {

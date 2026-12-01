@@ -1418,3 +1418,15 @@ export interface PublicClinicPatientRecord {
   upcoming: PublicClinicAppointment[];
   history: PublicClinicAppointment[];
 }
+
+export interface MyClinicVisit {
+  clinic: { id: string; name: string };
+  patient: { fullName: string; fileNumber: string | null };
+  next: PublicClinicAppointment | null;
+  upcoming: PublicClinicAppointment[];
+  history: PublicClinicAppointment[];
+}
+
+export interface MyClinicVisits {
+  items: MyClinicVisit[];
+}

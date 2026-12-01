@@ -8,16 +8,24 @@ import {
   Bell,
   Bookmark,
   Building2,
+  CalendarClock,
+  ClipboardList,
   Headset,
   LifeBuoy,
   Receipt,
   ShoppingCart,
   Sparkles,
+  Stethoscope,
   UserRound,
   Wallet,
 } from 'lucide-react';
 
-import { api, type MySubscriptions, type MyWallet } from '@/lib/api';
+import {
+  api,
+  type MyClinicVisits,
+  type MySubscriptions,
+  type MyWallet,
+} from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useBusinessWorkspace } from '@/lib/business-modules';
 import { useCart } from '@/lib/cart';
@@ -39,6 +47,14 @@ interface PaymentRow {
 function faDate(date: string | null | undefined): string {
   if (!date) return '—';
   return new Date(date).toLocaleDateString('fa-IR');
+}
+
+function faDateTime(date: string | null | undefined): string {
+  if (!date) return '—';
+  return new Date(date).toLocaleString('fa-IR', {
+    dateStyle: 'full',
+    timeStyle: 'short',
+  });
 }
 
 interface QuickLink {
@@ -106,6 +122,13 @@ const QUICK_LINKS: QuickLink[] = [
     description: 'پیام‌ها و اطلاع‌رسانی‌های حساب',
     icon: Bell,
   },
+  {
+    href: '/dashboard/clinic',
+    label: 'نوبت‌های کلینیک',
+    description: 'تاریخ مراجعه و موارد مورد نیاز',
+    icon: Stethoscope,
+    feature: 'featureMyClinicVisits',
+  },
 ];
 
 function StatTile({
@@ -166,6 +189,8 @@ export default function UserDashboardPage() {
   const [paidCount, setPaidCount] = useState<number | null>(null);
   // Workspace-scoped subscription of the business selected in the header.
   const [subscription, setSubscription] = useState<MySubscriptions | null>(null);
+  // The user's own clinic visits (records whose phone matches this account).
+  const [clinicVisits, setClinicVisits] = useState<MyClinicVisits['items']>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -174,7 +199,14 @@ export default function UserDashboardPage() {
     const walletEnabled = isVisible('featureWallet');
     const paymentsEnabled = isVisible('featureMyPayments');
     const businessVisible = isVisible('featureBusinessWorkspace');
-    const [walletResult, ticketResult, paymentResult, subscriptionResult] =
+    const clinicVisible = isVisible('featureMyClinicVisits');
+    const [
+      walletResult,
+      ticketResult,
+      paymentResult,
+      subscriptionResult,
+      clinicResult,
+    ] =
       await Promise.allSettled([
         walletEnabled ? api.get<MyWallet>('/wallet/me') : Promise.resolve(null),
         api.get<TicketSummary>('/tickets/mine/summary'),
@@ -183,6 +215,9 @@ export default function UserDashboardPage() {
           : Promise.resolve(null),
         businessVisible
           ? api.get<MySubscriptions>('/subscriptions/me')
+          : Promise.resolve(null),
+        clinicVisible
+          ? api.get<MyClinicVisits>('/clinic-my-visits')
           : Promise.resolve(null),
       ]);
     setWallet(
@@ -201,6 +236,11 @@ export default function UserDashboardPage() {
     setSubscription(
       subscriptionResult.status === 'fulfilled' ? subscriptionResult.value : null,
     );
+    setClinicVisits(
+      clinicResult.status === 'fulfilled' && clinicResult.value
+        ? clinicResult.value.items
+        : [],
+    );
     setLoading(false);
   }, []);
 
@@ -215,6 +255,8 @@ export default function UserDashboardPage() {
 
   const businessVisible = isFeatureVisible('featureBusinessWorkspace');
   const onboardingVisible = isFeatureVisible('featureOnboarding');
+  const clinicVisible = isFeatureVisible('featureMyClinicVisits');
+  const clinicWithNext = clinicVisits.filter((item) => item.next);
   const hasBusiness = Boolean(workspace && !workspace.isPlaceholder);
   // The subscription/management of the business selected in the switcher (the
   // API scopes these to the active workspace).
@@ -427,6 +469,54 @@ export default function UserDashboardPage() {
                 </Link>
               </section>
             )
+          ) : null}
+
+          {clinicVisible && clinicWithNext.length > 0 ? (
+            <section className="indeed-panel p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-sm font-extrabold text-ink">
+                  <Stethoscope className="size-4 text-brand" aria-hidden />
+                  نوبت‌های کلینیک من
+                </h2>
+                <Link
+                  href="/dashboard/clinic"
+                  prefetch={false}
+                  className="text-[11px] font-bold text-brand"
+                >
+                  همه
+                </Link>
+              </div>
+              <ul className="mt-3 flex flex-col gap-2">
+                {clinicWithNext.slice(0, 3).map((item, index) => (
+                  <li
+                    key={`${item.clinic.id}-${index}`}
+                    className="rounded-lg border border-[var(--vintage-border)] bg-white p-3"
+                  >
+                    <p className="flex items-center justify-between gap-2 text-xs font-extrabold text-ink">
+                      <span className="truncate">{item.clinic.name}</span>
+                      <span className="shrink-0 text-[10px] font-bold text-brand">
+                        مراجعه‌ی بعدی
+                      </span>
+                    </p>
+                    <p className="mt-1 flex items-center gap-1 text-[11px] text-muted">
+                      <CalendarClock className="size-3.5" aria-hidden />
+                      {faDateTime(item.next?.scheduledAt)}
+                    </p>
+                    {item.next?.requiredItems ? (
+                      <p className="mt-1 flex items-start gap-1 text-[11px] text-ink">
+                        <ClipboardList
+                          className="mt-0.5 size-3.5 shrink-0"
+                          aria-hidden
+                        />
+                        <span className="whitespace-pre-line">
+                          {item.next.requiredItems}
+                        </span>
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
           ) : null}
 
           <section className="indeed-panel p-5">
