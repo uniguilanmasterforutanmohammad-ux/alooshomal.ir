@@ -20,7 +20,44 @@
 > می‌کند و منبع یکتای آن `apps/web/lib/version.ts` است (نمایش در فوتر پنل کاربری و
 > صفحات عمومی). ایجنت پس از اتمام و تست هر تغییر، به‌طور خودکار و بر اساس حجم درخواست
 > نسخه را بالا می‌برد: تغییرات بزرگ/شکستن‌ساز → `MAJOR`، قابلیت جدید → `MINOR`،
-> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.11.0**.
+> اصلاح کوچک/استایل/متن → `PATCH`. نسخه‌ی فعلی: **v5.12.0**.
+
+## ۱۴۰۵/۰۹/۱۷ — حالت سراسری «سایت در حال تکمیل» با سوئیچ ادمین — نسخه `v5.12.0`
+
+**هدف:** افزودن یک سوئیچ ادمین که با روشن‌کردن آن، کل سایت عمومی به صفحه‌ی
+«سایت در حال تکمیل است — به‌زودی برمی‌گردیم» تبدیل شود، در حالی که پنل مدیر،
+صفحه‌های ورود/ثبت‌نام و API برای خاموش‌کردن مجدد در دسترس بمانند.
+
+**تغییرات:**
+- `apps/api/src/settings/settings.constants.ts`: افزودن `SITE_COMING_SOON_KEY` و
+  `DEFAULT_SITE_COMING_SOON`.
+- `apps/api/src/settings/settings.service.ts`: متدهای `getSiteComingSoon` و
+  `setSiteComingSoon`.
+- `apps/api/src/settings/settings-defaults.ts`: مقداردهی اولیه‌ی سوئیچ (`false`).
+- `apps/api/src/settings/settings.controller.ts`: فیلد DTO، بازگرداندن
+  `siteComingSoonEnabled` در `GET /settings/public` و `GET /admin/settings` و
+  ذخیره‌ی آن در `PATCH /admin/settings`.
+- `apps/web/proxy.ts`: قراردادن مسیر درخواست در هدر `x-pathname` تا رندر سرور
+  بتواند مسیرهای مجاز را تشخیص دهد.
+- `apps/web/app/layout.tsx`: گیت سراسری؛ با روشن‌بودن سوئیچ و خارج‌بودن مسیر از
+  فهرست مجاز (`/jga4rm8j`، `/moderator`، `/login`، `/register`، `/api`) فقط صفحه‌ی
+  تکمیل رندر می‌شود.
+- `apps/web/components/layout/ComingSoonScreen.tsx` (جدید): صفحه‌ی تمام‌صفحه‌ی
+  «سایت در حال تکمیل است».
+- `apps/web/lib/features-store.ts`، `apps/web/lib/sections-server.ts`،
+  `apps/web/lib/features.ts` و `apps/web/components/layout/FeaturesProvider.tsx`:
+  افزودن `siteComingSoonEnabled` به اسنپ‌شات عمومی.
+- `apps/web/components/admin/AdminFeatureFlags.tsx`: کارت سوئیچ «سایت در حال تکمیل»
+  در بخش «ویژگی‌ها و دسترسی‌ها».
+- `docs/API.md`: مستندکردن فیلد جدید در `GET /settings/public`.
+
+**تأیید/تست:**
+- `tsc --noEmit` در `apps/api` و `apps/web` بدون خطا.
+- `python3 scripts/check_api_docs.py` بدون خطا (۹۱ کنترلر / ۷۹۵ مسیر).
+- `python3 scripts/sync_install.py --check` بدون تغییر معلق.
+- تست زنده‌ی پشته‌ی dev: با روشن‌کردن سوئیچ در دیتابیس، `/` صفحه‌ی «سایت در حال
+  تکمیل» را نشان داد، در حالی که `/jga4rm8j`، `/login` و `/register` بدون آن
+  (۲۰۰) پاسخ دادند؛ با خاموش‌کردن مجدد، صفحه‌ی اصلی به حالت عادی برگشت.
 
 ## ۱۴۰۵/۰۹/۱۰ — هم‌اندازه‌شدن کارت‌های بیولینک با کارت ویزیت + بلر راه‌های تماس تا ورود کاربر — نسخه `v5.11.0`
 

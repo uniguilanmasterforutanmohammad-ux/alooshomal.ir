@@ -819,6 +819,15 @@ export const FEATURE_VISIBLE_SUFFIX = 'Visible';
 export const FEATURE_NOTICE_ENABLED_KEY = 'featureNoticeEnabled';
 export const DEFAULT_FEATURE_NOTICE_ENABLED = true;
 
+/**
+ * Site-wide «سایت در حال تکمیل» mode. When the admin turns this on, every
+ * public page is replaced by a friendly «به زودی برمی‌گردیم» screen while the
+ * admin panel, auth pages and API keep working so the switch can be turned back
+ * off.
+ */
+export const SITE_COMING_SOON_KEY = 'siteComingSoonEnabled';
+export const DEFAULT_SITE_COMING_SOON = false;
+
 // ---------------------------------------------------------------------------
 //  Authentication settings
 // ---------------------------------------------------------------------------

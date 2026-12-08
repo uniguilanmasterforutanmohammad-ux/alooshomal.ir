@@ -42,6 +42,7 @@ function snapshotFrom(
     hiddenNavHrefs: result.hiddenNavHrefs ?? [],
     stoppedSections: result.stoppedSections ?? [],
     featureNoticeEnabled: result.featureNoticeEnabled !== false,
+    siteComingSoonEnabled: result.siteComingSoonEnabled === true,
   };
 }
 

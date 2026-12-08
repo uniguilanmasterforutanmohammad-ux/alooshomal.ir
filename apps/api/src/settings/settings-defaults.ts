@@ -67,7 +67,9 @@ import {
   DEFAULT_RETAIL_PICKUP_ENABLED,
   DEFAULT_RETAIL_CASH_ON_DELIVERY,
   DEFAULT_RETAIL_CARD_TO_CARD_ORDER,
+  DEFAULT_SITE_COMING_SOON,
   DEFAULT_SUPPORT_CHAT_SMS_ENABLED,
+  SITE_COMING_SOON_KEY,
   SUPPORT_CHAT_SMS_ENABLED_KEY,
   SUPPORT_CHAT_SMS_PHONE_KEY,
 } from './settings.constants';
@@ -171,6 +173,14 @@ export async function ensureSettingsDefaults(
         create: {
           key: PHONE_LOGIN_ENABLED_KEY,
           value: DEFAULT_PHONE_LOGIN_ENABLED ? 'true' : 'false',
+        },
+      }),
+      prisma.setting.upsert({
+        where: { key: SITE_COMING_SOON_KEY },
+        update: {},
+        create: {
+          key: SITE_COMING_SOON_KEY,
+          value: DEFAULT_SITE_COMING_SOON ? 'true' : 'false',
         },
       }),
       prisma.setting.upsert({

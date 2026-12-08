@@ -147,6 +147,11 @@ class UpdateSettingsDto {
   @IsBoolean()
   featureNoticeEnabled?: boolean;
 
+  /** Put the whole public site into «در حال تکمیل» mode. */
+  @IsOptional()
+  @IsBoolean()
+  siteComingSoonEnabled?: boolean;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -311,6 +316,7 @@ export class SettingsController {
       featureVisibility: await this.settingsService.getFeatureVisibility(),
       featureNoticeEnabled:
         await this.settingsService.getFeatureNoticeEnabled(),
+      siteComingSoonEnabled: await this.settingsService.getSiteComingSoon(),
       hiddenNavHrefs: await this.settingsService.getHiddenNavHrefs(),
       // Public areas whose display the admin stopped (drives the notice bar).
       stoppedSections: await this.settingsService.getStoppedSections(),
@@ -376,6 +382,7 @@ export class AdminSettingsController {
       featureVisibility: await this.settingsService.getFeatureVisibility(),
       featureNoticeEnabled:
         await this.settingsService.getFeatureNoticeEnabled(),
+      siteComingSoonEnabled: await this.settingsService.getSiteComingSoon(),
       stoppedSections: await this.settingsService.getStoppedSections(),
       // The registry drives the single admin panel (labels/groups/defaults).
       featureFlags: FEATURE_FLAGS,
@@ -405,6 +412,7 @@ export class AdminSettingsController {
       features?: Record<string, boolean>;
       featureVisibility?: Record<string, boolean>;
       featureNoticeEnabled?: boolean;
+      siteComingSoonEnabled?: boolean;
       newsHeadlineCount?: number;
       newsAccessLevel?: NewsAccessLevel;
       phoneLoginEnabled?: boolean;
@@ -521,6 +529,12 @@ export class AdminSettingsController {
       result.featureNoticeEnabled =
         await this.settingsService.setFeatureNoticeEnabled(
           dto.featureNoticeEnabled,
+        );
+    }
+    if (dto.siteComingSoonEnabled !== undefined) {
+      result.siteComingSoonEnabled =
+        await this.settingsService.setSiteComingSoon(
+          dto.siteComingSoonEnabled,
         );
     }
     if (dto.newsHeadlineCount !== undefined) {

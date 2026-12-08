@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Eye, EyeOff, Save, ToggleRight } from 'lucide-react';
+import { Construction, Eye, EyeOff, Save, ToggleRight } from 'lucide-react';
 
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -21,6 +21,7 @@ interface SettingsPayload {
   featureVisibility: Record<string, boolean>;
   featureFlags: FeatureFlag[];
   featureNoticeEnabled?: boolean;
+  siteComingSoonEnabled?: boolean;
 }
 
 /**
@@ -42,6 +43,7 @@ export function AdminFeatureFlags() {
   const [values, setValues] = useState<Record<string, boolean>>({});
   const [visible, setVisible] = useState<Record<string, boolean>>({});
   const [noticeEnabled, setNoticeEnabled] = useState(true);
+  const [comingSoon, setComingSoon] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,6 +58,7 @@ export function AdminFeatureFlags() {
       setValues(result.features ?? {});
       setVisible(result.featureVisibility ?? {});
       setNoticeEnabled(result.featureNoticeEnabled !== false);
+      setComingSoon(result.siteComingSoonEnabled === true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'خطا در بارگذاری ویژگی‌ها');
     } finally {
@@ -125,6 +128,27 @@ export function AdminFeatureFlags() {
     }
   }
 
+  async function toggleComingSoon(next: boolean) {
+    const previous = comingSoon;
+    setComingSoon(next);
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await api.patch('/admin/settings', { siteComingSoonEnabled: next });
+      setMessage(
+        next
+          ? 'حالت «سایت در حال تکمیل» روشن شد؛ بازدیدکنندگان صفحه‌ی «به‌زودی برمی‌گردیم» را می‌بینند.'
+          : 'حالت «سایت در حال تکمیل» خاموش شد؛ سایت دوباره در دسترس است.',
+      );
+    } catch (err) {
+      setComingSoon(previous);
+      setError(err instanceof Error ? err.message : 'ذخیره وضعیت ناموفق بود');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // Preserve the registry order and split into its declared groups.
   const groups: Array<{ name: string; items: FeatureFlag[] }> = [];
   for (const flag of flags) {
@@ -152,6 +176,36 @@ export function AdminFeatureFlags() {
         <p className="mt-4 text-sm text-muted">ویژگی‌ای ثبت نشده است.</p>
       ) : (
         <div className="mt-4 flex flex-col gap-4">
+          {/* Site-wide maintenance mode: replaces every public page with a
+              «سایت در حال تکمیل» screen while keeping the admin panel and
+              sign-in reachable so it can be switched back off. */}
+          <div
+            className={cn(
+              'flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-dashed px-3 py-3',
+              comingSoon
+                ? 'border-amber-400 bg-amber-50'
+                : 'border-[var(--vintage-border)] bg-soft/40',
+            )}
+          >
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-2 text-sm font-bold text-ink">
+                <Construction className="size-4 text-brand" aria-hidden />
+                سایت در حال تکمیل (به‌زودی برمی‌گردیم)
+              </p>
+              <p className="mt-0.5 text-xs text-muted">
+                با روشن‌کردن این گزینه، همه‌ی صفحه‌های عمومی سایت موقتاً با پیام
+                «سایت در حال تکمیل است» جایگزین می‌شوند. پنل مدیر، صفحه‌ی ورود و
+                درخواست‌های API در دسترس می‌مانند تا بتوانید بعداً آن را خاموش کنید.
+              </p>
+            </div>
+            <SwitchControl
+              label="حالت تکمیل"
+              checked={comingSoon}
+              busy={busy}
+              onToggle={() => void toggleComingSoon(!comingSoon)}
+              Icon={Construction}
+            />
+          </div>
           {/* The site-wide «توقف موقت» strip is separate from the section
               switches: the admin can keep a section stopped (its page shows the
               disabled screen) but silence the yellow bar on every page. */}

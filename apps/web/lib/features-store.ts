@@ -25,6 +25,8 @@ export interface PublicFeatures {
   stoppedSections: StoppedSection[];
   /** whether the site-wide «توقف موقت» notice bar may be shown. */
   featureNoticeEnabled: boolean;
+  /** whether the whole public site is in «در حال تکمیل» mode. */
+  siteComingSoonEnabled: boolean;
 }
 
 export const EMPTY_FEATURES: PublicFeatures = {
@@ -33,6 +35,7 @@ export const EMPTY_FEATURES: PublicFeatures = {
   hiddenNavHrefs: [],
   stoppedSections: [],
   featureNoticeEnabled: true,
+  siteComingSoonEnabled: false,
 };
 
 let cached: PublicFeatures | null = null;

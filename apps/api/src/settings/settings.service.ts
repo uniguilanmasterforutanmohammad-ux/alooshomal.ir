@@ -70,6 +70,7 @@ import {
   DEFAULT_RETAIL_CASH_ON_DELIVERY,
   DEFAULT_RETAIL_CARD_TO_CARD_ORDER,
   DEFAULT_PAYMENTS_ONLINE_ONLY,
+  DEFAULT_SITE_COMING_SOON,
   DEFAULT_SITE_THEME,
   DEFAULT_WALLET_SETTLEMENT_DAYS,
   DIRECTORY_DISPLAY_MODES,
@@ -105,6 +106,7 @@ import {
   RETAIL_CASH_ON_DELIVERY_KEY,
   RETAIL_CARD_TO_CARD_ORDER_KEY,
   SITE_THEMES,
+  SITE_COMING_SOON_KEY,
   SITE_THEME_KEY,
   SiteTheme,
   StoppedSection,
@@ -794,6 +796,23 @@ export class SettingsService implements OnModuleInit {
       where: { key: FEATURE_NOTICE_ENABLED_KEY },
       update: { value: value ? 'true' : 'false' },
       create: { key: FEATURE_NOTICE_ENABLED_KEY, value: value ? 'true' : 'false' },
+    });
+    return value;
+  }
+
+  /** Whether the whole public site is in «در حال تکمیل» mode. */
+  async getSiteComingSoon(): Promise<boolean> {
+    const row = await this.prisma.setting.findUnique({
+      where: { key: SITE_COMING_SOON_KEY },
+    });
+    return row ? row.value !== 'false' : DEFAULT_SITE_COMING_SOON;
+  }
+
+  async setSiteComingSoon(value: boolean): Promise<boolean> {
+    await this.prisma.setting.upsert({
+      where: { key: SITE_COMING_SOON_KEY },
+      update: { value: value ? 'true' : 'false' },
+      create: { key: SITE_COMING_SOON_KEY, value: value ? 'true' : 'false' },
     });
     return value;
   }

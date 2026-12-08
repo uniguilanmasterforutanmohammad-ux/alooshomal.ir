@@ -45,6 +45,7 @@ async function load(): Promise<PublicFeatures> {
           hiddenNavHrefs: result.hiddenNavHrefs ?? [],
           stoppedSections: result.stoppedSections ?? [],
           featureNoticeEnabled: result.featureNoticeEnabled !== false,
+          siteComingSoonEnabled: result.siteComingSoonEnabled === true,
         };
         setFeaturesCache(next);
         return next;

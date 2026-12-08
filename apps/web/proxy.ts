@@ -72,7 +72,12 @@ export function proxy(request: NextRequest) {
     "manifest-src 'self'",
   ].join('; ');
 
-  const response = NextResponse.next();
+  // Expose the request pathname to server components: the root layout uses it
+  // to keep the admin panel / auth pages / API reachable while the whole public
+  // site is in «در حال تکمیل» mode. Overwrite any client-supplied value.
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-pathname', request.nextUrl.pathname);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set('Content-Security-Policy', csp);
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('X-Frame-Options', 'DENY');

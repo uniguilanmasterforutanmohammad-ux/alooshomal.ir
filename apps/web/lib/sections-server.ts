@@ -42,6 +42,7 @@ export async function getPublicFeatureSnapshot(): Promise<PublicFeatures> {
       hiddenNavHrefs: data.hiddenNavHrefs ?? [],
       stoppedSections: data.stoppedSections ?? [],
       featureNoticeEnabled: data.featureNoticeEnabled !== false,
+      siteComingSoonEnabled: data.siteComingSoonEnabled === true,
     };
   } catch {
     return EMPTY_FEATURES;

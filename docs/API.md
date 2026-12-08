@@ -227,7 +227,7 @@ ENABLE_SWAGGER=true docker compose -f docker-compose.yml -f docker-compose.prod.
 
 | متد | مسیر | توضیح |
 | --- | --- | --- |
-| `GET` | `/settings/public` | در کنار سایر تنظیمات عمومی، فیلد `siteTheme` (`vintage` \| `modern` \| `bazaar` \| `twitter` \| `kashi`) را برمی‌گرداند؛ لایه‌ی ریشه‌ی وب آن را روی `<html data-theme>` می‌نویسد (برای `twitter` به‌صورت `data-theme="modern"` + `data-skin="twitter"`). همچنین `hiddenNavHrefs`/`stoppedSections` (بخش‌های پنهان/متوقف)، `featureNoticeEnabled` (نمایش نوار اعلان «توقف موقت») و `retailCapabilities` (سوئیچ‌های سراسری سفارش فروشگاه: `snapEnabled`/`pickupEnabled`/`cashOnDeliveryEnabled`/`cardToCardEnabled`) را برمی‌گرداند. |
+| `GET` | `/settings/public` | در کنار سایر تنظیمات عمومی، فیلد `siteTheme` (`vintage` \| `modern` \| `bazaar` \| `twitter` \| `kashi`) را برمی‌گرداند؛ لایه‌ی ریشه‌ی وب آن را روی `<html data-theme>` می‌نویسد (برای `twitter` به‌صورت `data-theme="modern"` + `data-skin="twitter"`). همچنین `hiddenNavHrefs`/`stoppedSections` (بخش‌های پنهان/متوقف)، `featureNoticeEnabled` (نمایش نوار اعلان «توقف موقت»)، `siteComingSoonEnabled` (حالت سراسری «سایت در حال تکمیل») و `retailCapabilities` (سوئیچ‌های سراسری سفارش فروشگاه: `snapEnabled`/`pickupEnabled`/`cashOnDeliveryEnabled`/`cardToCardEnabled`) را برمی‌گرداند. |
 | `PATCH` | `/admin/settings` | با بدنه‌ی `{ "siteTheme": "modern" }` (یا `vintage`/`bazaar`/`twitter`/`kashi`) تم سراسری را عوض می‌کند. فقط مدیر. |
 
 تغییر تم، همه‌ی صفحات عمومی، کارت ویزیت، بیولینک، داشبورد و پنل مدیر را هم‌زمان
